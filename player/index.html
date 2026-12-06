@@ -1,1753 +1,1328 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-HK" class="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>iTunes Sound Enhancer & Studio Audio Player</title>
-    <!-- Tailwind CSS -->
+    <title>SonicWall DSP — 磚牆濾波器及音效增強器</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Inter & JetBrains Mono -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <!-- Font Awesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #0d0f12;
-            color: #e2e8f0;
-            user-select: none;
-            -webkit-tap-highlight-color: transparent;
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+HK:wght@400;500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Noto Sans HK', 'Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        studio: {
+                            900: '#0a0b0e',
+                            800: '#12151c',
+                            700: '#1a1f2b',
+                            600: '#262d3d',
+                            accent: '#3b82f6',
+                            cyan: '#06b6d4',
+                            amber: '#f59e0b',
+                            emerald: '#10b981'
+                        }
+                    }
+                }
+            }
         }
-        .font-mono-tech {
-            font-family: 'JetBrains Mono', monospace;
-        }
-        /* Custom Range Sliders */
-        input[type="range"] {
-            -webkit-appearance: none;
-            appearance: none;
-            background: transparent;
-            cursor: pointer;
-        }
-        input[type="range"]::-webkit-slider-runnable-track {
-            height: 6px;
-            border-radius: 999px;
-            background: #262b36;
-            border: 1px solid #353c4b;
-        }
-        input[type="range"]::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            appearance: none;
-            height: 18px;
-            width: 18px;
-            border-radius: 50%;
-            background: linear-gradient(145deg, #f8fafc, #cbd5e1);
-            border: 1px solid #64748b;
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
-            margin-top: -7px;
-            transition: transform 0.1s ease, box-shadow 0.1s ease;
-        }
-        input[type="range"]::-webkit-slider-thumb:hover {
-            transform: scale(1.1);
-            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
-        }
-        input[type="range"]:disabled::-webkit-slider-thumb {
-            background: #475569;
-            border-color: #334155;
-            box-shadow: none;
-            transform: none;
-        }
-        /* Classic iTunes LCD Screen Glow */
-        .lcd-screen {
-            background: linear-gradient(180deg, #161d17 0%, #1c261e 50%, #141b15 100%);
-            border: 1px solid #2e3b30;
-            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.75), 0 1px 0 rgba(255, 255, 255, 0.06);
-        }
-        /* Brushed Dark Metal Panel */
-        .metal-panel {
-            background: linear-gradient(145deg, #181c23, #12151a);
-            border: 1px solid #282f3c;
-            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.6);
-        }
-        /* Custom Scrollbar for Playlist */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #12151a;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #2c3442;
-            border-radius: 3px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #3f4b5e;
-        }
-    </style>
+    </script>
 </head>
-<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-6">
+<body class="bg-studio-900 text-slate-200 min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 selection:bg-blue-500 selection:text-white">
 
-    <!-- Main Studio Deck Container -->
-    <div class="w-full max-w-5xl metal-panel rounded-2xl overflow-hidden flex flex-col">
+    <!-- Main DSP Console Container -->
+    <main class="w-full max-w-4xl bg-studio-800 border border-studio-600 rounded-3xl shadow-2xl overflow-hidden">
         
-        <!-- Top Header Bar (Brushed Metal Style) -->
-        <header class="bg-gradient-to-b from-[#252b36] to-[#1a1f27] border-b border-[#323a49] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <!-- Top Header & Status Bar -->
+        <header class="px-6 py-4 bg-studio-700/60 border-b border-studio-600 flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-md shadow-sky-500/20">
-                    <i class="fa-solid fa-wave-square text-white text-sm"></i>
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-blue-500/20">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path>
+                    </svg>
                 </div>
                 <div>
-                    <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-100 flex items-center gap-2">
-                        Studio Audio Player
-                        <span class="text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">Web Audio DSP</span>
-                    </h1>
-                    <p class="text-[11px] text-slate-400 hidden sm:block">iTunes Sound Enhancer Emulation & Precision Filter Deck</p>
+                    <h1 class="text-lg font-bold tracking-tight text-white">SonicWall <span class="text-cyan-400 font-mono text-sm font-normal">DSP v2.4</span></h1>
+                    <p data-i18n="appSubtitle" class="text-xs text-slate-400">48dB/oct 級聯磚牆濾波器 & 立體聲增強器</p>
                 </div>
             </div>
 
-            <!-- Quick Actions: Load Demo & Upload Files -->
-            <div class="flex items-center gap-2">
-                <button id="loadDemoBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition flex items-center gap-1.5" title="Generate a stereo synth ambient track to test DSP immediately">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i>
-                    <span>Built-in Synth Demo</span>
+            <!-- Language Toggle, Built-in Synth Test Signal & File Upload -->
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <!-- Language Toggle Button (Cantonese Default <-> English) -->
+                <button id="langToggleBtn" class="px-3 py-2 rounded-xl bg-studio-900/90 hover:bg-studio-600 text-xs font-semibold text-cyan-300 transition flex items-center gap-1.5 border border-cyan-500/30" title="Switch Language / 切換語言">
+                    <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129"></path>
+                    </svg>
+                    <span id="langToggleLabel">ENG Ver.</span>
                 </button>
-                <label for="fileInput" class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold shadow-sm transition flex items-center gap-1.5">
-                    <i class="fa-solid fa-folder-open"></i>
-                    <span>Add Audio Files</span>
+
+                <label class="cursor-pointer px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition shadow-lg shadow-blue-600/25 flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                    </svg>
+                    <span data-i18n="loadAudioBtn">載入音訊</span>
+                    <input type="file" id="audioFileInput" accept="audio/*" multiple class="hidden">
                 </label>
-                <input type="file" id="fileInput" accept="audio/*" multiple class="hidden">
             </div>
         </header>
 
-        <!-- Main Workspace Grid -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-0">
+        <!-- Real-Time Spectrum Analyzer -->
+        <section class="relative bg-studio-900/90 border-b border-studio-600 p-4 sm:p-6">
+            <div class="flex justify-between items-center mb-2 text-[11px] font-mono text-slate-400">
+                <span data-i18n="analyzerTitle">即時 FFT 頻譜分析儀</span>
+                <span id="sampleRateBadge" class="px-2 py-0.5 rounded bg-studio-700 text-cyan-400">48.0 kHz / 32-BIT FLOAT</span>
+            </div>
+            <div class="relative w-full h-44 sm:h-52 rounded-2xl bg-studio-900 border border-studio-700 overflow-hidden shadow-inner">
+                <canvas id="spectrumCanvas" class="w-full h-full block"></canvas>
+                <!-- Frequency Markers Overlay -->
+                <div class="absolute bottom-1.5 inset-x-3 flex justify-between text-[10px] font-mono text-slate-500 pointer-events-none">
+                    <span>20Hz</span>
+                    <span id="markerLabel70Hz" class="text-amber-400/80">70Hz</span>
+                    <span>250Hz</span>
+                    <span>1kHz</span>
+                    <span>4kHz</span>
+                    <span id="markerLabel10kHz" class="text-cyan-400/80">10kHz</span>
+                    <span>20kHz</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- DSP Effect Modules Grid -->
+        <section class="p-6 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+
+            <!-- Module 1: Brick-Wall HPF -->
+            <div id="card70Hz" class="rounded-2xl bg-studio-700/50 border border-studio-600 p-5 flex flex-col justify-between transition-all duration-200">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-3">
+                        <div>
+                            <span data-i18n="hpfTag" class="inline-block px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 mb-1.5">超低頻切除</span>
+                            <h2 id="hpfTitleEl" class="text-base font-bold text-white"><span id="hpfFreqHeading">70</span>Hz <span data-i18n="hpfTitleSuffix">磚牆高通濾波 (HPF)</span></h2>
+                        </div>
+                        <!-- Toggle Switch -->
+                        <button id="toggle70Hz" role="switch" aria-checked="false" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-studio-900 transition-colors duration-200 ease-in-out focus:outline-none">
+                            <span class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-slate-400 shadow ring-0 transition duration-200 ease-in-out translate-x-0"></span>
+                        </button>
+                    </div>
+                    <p data-i18n="hpfDesc" class="text-xs text-slate-400 leading-relaxed mb-3">
+                        8階級聯巴特沃斯高通濾波器 (48 dB/倍頻程)。可自訂截止頻率同 Q 值，徹底過濾超低頻轟鳴。
+                    </p>
+
+                    <!-- Editable HPF Frequency (Hz) & Q Controls -->
+                    <div class="space-y-2.5 mb-3">
+                        <div>
+                            <div class="flex justify-between items-center text-[11px] font-mono text-slate-400 mb-1">
+                                <span data-i18n="freqLabel">頻率 (Hz)</span>
+                                <div class="flex items-center gap-1">
+                                    <input id="hpfFreqInput" type="number" min="20" max="500" step="1" value="70" class="w-16 px-1.5 py-0.5 rounded bg-studio-900 border border-studio-600 text-right text-amber-400 font-semibold focus:outline-none focus:border-amber-400">
+                                    <span class="text-slate-500">Hz</span>
+                                </div>
+                            </div>
+                            <input id="hpfFreqSlider" type="range" min="20" max="500" step="1" value="70" class="w-full h-1.5 bg-studio-900 rounded-lg appearance-none cursor-pointer accent-amber-500">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between items-center text-[11px] font-mono text-slate-400 mb-1">
+                                <span data-i18n="qFactorLabel">Q 值倍率</span>
+                                <input id="hpfQInput" type="number" min="0.50" max="4.00" step="0.05" value="1.00" class="w-16 px-1.5 py-0.5 rounded bg-studio-900 border border-studio-600 text-right text-amber-400 font-semibold focus:outline-none focus:border-amber-400">
+                            </div>
+                            <input id="hpfQSlider" type="range" min="0.50" max="4.00" step="0.05" value="1.00" class="w-full h-1.5 bg-studio-900 rounded-lg appearance-none cursor-pointer accent-amber-500">
+                        </div>
+                    </div>
+                </div>
+                <div class="pt-3 border-t border-studio-600/60 flex items-center justify-between text-xs font-mono">
+                    <span class="text-slate-400"><span data-i18n="slopeLabel">斜率</span>: <strong class="text-slate-200">48 dB/oct</strong></span>
+                    <span id="status70Hz" class="text-slate-500">已旁通</span>
+                </div>
+            </div>
+
+            <!-- Module 2: Brick-Wall LPF -->
+            <div id="card10kHz" class="rounded-2xl bg-studio-700/50 border border-studio-600 p-5 flex flex-col justify-between transition-all duration-200">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-3">
+                        <div>
+                            <span data-i18n="lpfTag" class="inline-block px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 mb-1.5">超高頻切除</span>
+                            <h2 id="lpfTitleEl" class="text-base font-bold text-white"><span id="lpfFreqHeading">10.0k</span>Hz <span data-i18n="lpfTitleSuffix">磚牆低通濾波 (LPF)</span></h2>
+                        </div>
+                        <!-- Toggle Switch -->
+                        <button id="toggle10kHz" role="switch" aria-checked="false" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-studio-900 transition-colors duration-200 ease-in-out focus:outline-none">
+                            <span class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-slate-400 shadow ring-0 transition duration-200 ease-in-out translate-x-0"></span>
+                        </button>
+                    </div>
+                    <p data-i18n="lpfDesc" class="text-xs text-slate-400 leading-relaxed mb-3">
+                        線性相位 FIR 磚牆低通濾波器 (Windowed-Sinc)。零相位失真、無高頻刺耳諧振，精準平滑切除超高頻。
+                    </p>
+
+                    <!-- Editable LPF Frequency (Hz) & Steepness/Q Controls -->
+                    <div class="space-y-2.5 mb-3">
+                        <div>
+                            <div class="flex justify-between items-center text-[11px] font-mono text-slate-400 mb-1">
+                                <span data-i18n="freqLabel">頻率 (Hz)</span>
+                                <div class="flex items-center gap-1">
+                                    <input id="lpfFreqInput" type="number" min="1000" max="20000" step="100" value="10000" class="w-20 px-1.5 py-0.5 rounded bg-studio-900 border border-studio-600 text-right text-cyan-400 font-semibold focus:outline-none focus:border-cyan-400">
+                                    <span class="text-slate-500">Hz</span>
+                                </div>
+                            </div>
+                            <input id="lpfFreqSlider" type="range" min="1000" max="20000" step="100" value="10000" class="w-full h-1.5 bg-studio-900 rounded-lg appearance-none cursor-pointer accent-cyan-500">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between items-center text-[11px] font-mono text-slate-400 mb-1">
+                                <span data-i18n="qFactorLabel">Q 值倍率</span>
+                                <input id="lpfQInput" type="number" min="0.50" max="4.00" step="0.05" value="1.00" class="w-16 px-1.5 py-0.5 rounded bg-studio-900 border border-studio-600 text-right text-cyan-400 font-semibold focus:outline-none focus:border-cyan-400">
+                            </div>
+                            <input id="lpfQSlider" type="range" min="0.50" max="4.00" step="0.05" value="1.00" class="w-full h-1.5 bg-studio-900 rounded-lg appearance-none cursor-pointer accent-cyan-500">
+                        </div>
+                    </div>
+                </div>
+                <div class="pt-3 border-t border-studio-600/60 flex items-center justify-between text-xs font-mono">
+                    <span class="text-slate-400"><span data-i18n="slopeLabel">斜率</span>: <strong class="text-slate-200">48 dB/oct</strong></span>
+                    <span id="status10kHz" class="text-slate-500">已旁通</span>
+                </div>
+            </div>
+
+            <!-- Module 3: iTunes-Style Sound Enhancer -->
+            <div id="cardEnhancer" class="rounded-2xl bg-studio-700/50 border border-studio-600 p-5 flex flex-col justify-between transition-all duration-200">
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-3">
+                        <div>
+                            <span data-i18n="enhancerTag" class="inline-block px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20 mb-1.5">中側立體聲 + 激勵器</span>
+                            <h2 data-i18n="enhancerTitle" class="text-base font-bold text-white">iTunes 風格音效增強</h2>
+                        </div>
+                        <!-- Toggle Switch -->
+                        <button id="toggleEnhancer" role="switch" aria-checked="false" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-studio-900 transition-colors duration-200 ease-in-out focus:outline-none">
+                            <span class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-slate-400 shadow ring-0 transition duration-200 ease-in-out translate-x-0"></span>
+                        </button>
+                    </div>
+                    <p data-i18n="enhancerDesc" class="text-xs text-slate-400 leading-relaxed mb-3">
+                        透過 Mid/Side 矩陣擴闊立體聲音場，同時增強低音暖度同人聲高頻通透感。
+                    </p>
+                    <!-- Enhancer Intensity Slider -->
+                    <div class="mb-3">
+                        <div class="flex justify-between items-center text-[11px] font-mono text-slate-400 mb-1">
+                            <span data-i18n="enhanceAmountLabel">增強強度</span>
+                            <span id="enhancerAmountLabel" class="text-blue-400 font-semibold">65%</span>
+                        </div>
+                        <input id="enhancerSlider" type="range" min="0" max="100" step="1" value="65" class="w-full h-1.5 bg-studio-900 rounded-lg appearance-none cursor-pointer accent-blue-500">
+                    </div>
+                </div>
+                <div class="pt-3 border-t border-studio-600/60 flex items-center justify-between text-xs font-mono">
+                    <span class="text-slate-400"><span data-i18n="stageLabel">音場</span>: <strong class="text-slate-200">M/S STEREO</strong></span>
+                    <span id="statusEnhancer" class="text-slate-500">已旁通</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Transport & Playback Controls -->
+        <footer class="px-6 py-5 bg-studio-700/80 border-t border-studio-600 flex flex-col gap-4">
             
-            <!-- Left Column: Transport, LCD, DSP Enhancer & Filters (7 cols on lg) -->
-            <div class="lg:col-span-7 p-4 sm:p-6 flex flex-col gap-5 border-b lg:border-b-0 lg:border-r border-[#262d3a]">
-                
-                <!-- Classic iTunes-Inspired LCD Display & Transport -->
-                <div class="lcd-screen rounded-xl p-4 flex flex-col gap-3">
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2 text-[10px] font-mono-tech uppercase tracking-wider text-emerald-400/70 mb-0.5">
-                                <span id="statusBadge" class="inline-block w-2 h-2 rounded-full bg-emerald-500/40"></span>
-                                <span id="playbackStateText">READY — SELECT OR LOAD TRACK</span>
-                            </div>
-                            <h2 id="trackTitle" class="text-base sm:text-lg font-semibold text-emerald-100 truncate">No Track Loaded</h2>
-                            <p id="trackMeta" class="text-xs font-mono-tech text-emerald-400/80 truncate">48.0 kHz • Stereo • 32-Bit Float DSP</p>
-                        </div>
-                        <div class="text-right font-mono-tech shrink-0">
-                            <div id="currentTime" class="text-lg sm:text-xl font-semibold text-emerald-300 leading-none">0:00</div>
-                            <div id="totalTime" class="text-xs text-emerald-500/70 mt-1">/ 0:00</div>
-                        </div>
-                    </div>
-
-                    <!-- Seekable Progress Bar -->
-                    <div class="flex items-center gap-3 pt-1">
-                        <input type="range" id="seekBar" min="0" max="100" value="0" step="0.1" class="w-full" disabled>
+            <!-- Track Info & Scrubber -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between text-xs">
+                    <span id="trackTitle" class="font-medium text-white truncate max-w-[65%]">未載入音訊 — 請揀選音訊檔案載入</span>
+                    <div class="font-mono text-slate-400">
+                        <span id="currentTime">0:00</span> / <span id="durationTime">0:00</span>
                     </div>
                 </div>
-
-                <!-- Transport Controls & Master Volume -->
-                <div class="flex flex-wrap items-center justify-between gap-4 bg-[#141820] border border-[#242b38] rounded-xl px-4 py-3">
-                    <!-- Shuffle / Prev / Play / Next / Repeat -->
-                    <div class="flex items-center gap-2 sm:gap-3">
-                        <button id="shuffleBtn" class="p-2.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition" title="Shuffle">
-                            <i class="fa-solid fa-shuffle text-sm"></i>
-                        </button>
-                        <button id="prevBtn" class="p-2.5 rounded-lg text-slate-200 hover:bg-slate-800 transition" title="Previous Track">
-                            <i class="fa-solid fa-backward-step text-base"></i>
-                        </button>
-                        <button id="playPauseBtn" class="w-11 h-11 rounded-full bg-gradient-to-b from-slate-100 to-slate-300 hover:from-white hover:to-slate-200 text-slate-900 flex items-center justify-center shadow-lg transition transform active:scale-95" title="Play / Pause">
-                            <i id="playPauseIcon" class="fa-solid fa-play text-base ml-0.5"></i>
-                        </button>
-                        <button id="nextBtn" class="p-2.5 rounded-lg text-slate-200 hover:bg-slate-800 transition" title="Next Track">
-                            <i class="fa-solid fa-forward-step text-base"></i>
-                        </button>
-                        <button id="repeatBtn" class="p-2.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition" title="Repeat Mode">
-                            <i class="fa-solid fa-repeat text-sm"></i>
-                        </button>
-                    </div>
-
-                    <!-- Master Volume -->
-                    <div class="flex items-center gap-2.5 min-w-[140px] flex-1 sm:flex-initial max-w-[200px]">
-                        <button id="muteBtn" class="text-slate-400 hover:text-slate-200 transition w-5 text-center" title="Mute / Unmute">
-                            <i id="volumeIcon" class="fa-solid fa-volume-high text-sm"></i>
-                        </button>
-                        <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="0.85" class="w-full">
-                        <span id="volumeLabel" class="text-[11px] font-mono-tech text-slate-400 w-8 text-right">85%</span>
-                    </div>
-                </div>
-
-                <!-- iTunes Sound Enhancer DSP Module -->
-                <div class="bg-gradient-to-b from-[#1a202c] to-[#151922] border border-[#2d3648] rounded-xl p-4 sm:p-5 flex flex-col gap-4 relative overflow-hidden">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-2.5">
-                            <!-- Enable/Disable Master Toggle Switch -->
-                            <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" id="enhancerToggle" class="sr-only peer" checked>
-                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-sky-500"></div>
-                            </label>
-                            <div>
-                                <h3 class="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                                    <span data-i18n="enhancerTitle">iTunes Sound Enhancer</span>
-                                    <span id="enhancerBadge" class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">ACTIVE</span>
-                                </h3>
-                                <p data-i18n="enhancerSubtitle" class="text-[11px] text-slate-400">Mid/Side Stereo Widening + Dynamic Psychoacoustic Contour</p>
-                            </div>
-                        </div>
-
-                        <!-- Manual Adjust Mode Toggle & Master Readout -->
-                        <div class="flex items-center gap-3">
-                            <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#11151c] border border-slate-700/80 hover:border-sky-500/40 cursor-pointer transition">
-                                <input type="checkbox" id="manualModeToggle" class="sr-only peer">
-                                <div class="w-8 h-4 bg-slate-700 rounded-full relative peer-checked:bg-amber-500 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
-                                <span data-i18n="manualAdjustLabel" class="text-[11px] font-semibold text-slate-300 peer-checked:text-amber-300">Manual Adjust</span>
-                            </label>
-                            <div class="text-right min-w-[54px]">
-                                <span id="enhancerPercent" class="text-xl font-mono-tech font-bold text-sky-400">50%</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Auto Mode: Master Slider 0% to 100% (Low to High) -->
-                    <div id="autoSliderContainer" class="flex flex-col gap-1.5 transition-opacity">
-                        <div class="flex justify-between text-[11px] font-mono-tech text-slate-400">
-                            <span data-i18n="sliderLow">Low (0% — Flat)</span>
-                            <span data-i18n="sliderNormal">Normal (50%)</span>
-                            <span data-i18n="sliderHigh">High (100% — Wide & Vivid)</span>
-                        </div>
-                        <input type="range" id="enhancerSlider" min="0" max="100" value="50" step="1" class="w-full">
-                    </div>
-
-                    <!-- 3 Independent Sub-Modules (Each with Individual Enable Checkbox & Manual Slider) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-800/80">
-                        
-                        <!-- Module 1: Mid/Side Stereo Widening -->
-                        <div id="cardWidth" class="bg-[#11151c] rounded-xl p-3 border border-slate-800/90 flex flex-col gap-2 transition">
-                            <div class="flex items-center justify-between gap-1">
-                                <label class="flex items-center gap-2 cursor-pointer min-w-0">
-                                    <input type="checkbox" id="enableWidthCheckbox" checked class="w-3.5 h-3.5 rounded accent-sky-500 cursor-pointer shrink-0">
-                                    <span data-i18n="modWidthTitle" class="text-[11px] font-semibold text-slate-200 truncate">Stereo Width</span>
-                                </label>
-                                <span id="telemetryWidth" class="text-[11px] font-mono-tech font-semibold text-sky-300 shrink-0">153%</span>
-                            </div>
-                            <div class="text-[10px] font-mono-tech text-slate-500 flex justify-between">
-                                <span data-i18n="modWidthDesc">Mid/Side L-R</span>
-                                <span id="telemetryWidthDb">+3.7 dB</span>
-                            </div>
-                            <div id="manualWidthWrap" class="hidden pt-1 border-t border-slate-800/70">
-                                <input type="range" id="manualWidthSlider" min="100" max="220" value="153" step="1" class="w-full">
-                            </div>
-                        </div>
-
-                        <!-- Module 2: Low-End Warmth (90 Hz Shelf) -->
-                        <div id="cardBass" class="bg-[#11151c] rounded-xl p-3 border border-slate-800/90 flex flex-col gap-2 transition">
-                            <div class="flex items-center justify-between gap-1">
-                                <label class="flex items-center gap-2 cursor-pointer min-w-0">
-                                    <input type="checkbox" id="enableBassCheckbox" checked class="w-3.5 h-3.5 rounded accent-indigo-500 cursor-pointer shrink-0">
-                                    <span data-i18n="modBassTitle" class="text-[11px] font-semibold text-slate-200 truncate">Bass Warmth</span>
-                                </label>
-                                <span id="telemetryBass" class="text-[11px] font-mono-tech font-semibold text-indigo-300 shrink-0">+2.4 dB</span>
-                            </div>
-                            <div class="text-[10px] font-mono-tech text-slate-500 flex justify-between">
-                                <span data-i18n="modBassDesc">90 Hz Low-Shelf</span>
-                                <span>EQ</span>
-                            </div>
-                            <div id="manualBassWrap" class="hidden pt-1 border-t border-slate-800/70">
-                                <input type="range" id="manualBassSlider" min="0" max="6.0" value="2.4" step="0.1" class="w-full">
-                            </div>
-                        </div>
-
-                        <!-- Module 3: Air Sparkle & Mid Clarity (11 kHz + 500 Hz) -->
-                        <div id="cardTreble" class="bg-[#11151c] rounded-xl p-3 border border-slate-800/90 flex flex-col gap-2 transition">
-                            <div class="flex items-center justify-between gap-1">
-                                <label class="flex items-center gap-2 cursor-pointer min-w-0">
-                                    <input type="checkbox" id="enableTrebleCheckbox" checked class="w-3.5 h-3.5 rounded accent-cyan-500 cursor-pointer shrink-0">
-                                    <span data-i18n="modTrebleTitle" class="text-[11px] font-semibold text-slate-200 truncate">Air & Clarity</span>
-                                </label>
-                                <span id="telemetryTreble" class="text-[11px] font-mono-tech font-semibold text-cyan-300 shrink-0">+2.9 dB</span>
-                            </div>
-                            <div class="text-[10px] font-mono-tech text-slate-500 flex justify-between">
-                                <span data-i18n="modTrebleDesc">11kHz / 500Hz</span>
-                                <span id="telemetryMid">-0.9 dB</span>
-                            </div>
-                            <div id="manualTrebleWrap" class="hidden pt-1 border-t border-slate-800/70">
-                                <input type="range" id="manualTrebleSlider" min="0" max="6.5" value="2.9" step="0.1" class="w-full">
-                            </div>
-                        </div>
-
-                    </div>
-                </div>
-
-                <!-- Frequency Band-Limiting Filter Checkboxes (70 Hz HPF & 12.0 kHz LPF) -->
-                <div class="bg-[#141820] border border-[#242b38] rounded-xl p-4 flex flex-col gap-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span id="filterHeaderTitle" class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                            <i class="fa-solid fa-sliders text-amber-400"></i>
-                            Precision Frequency Filters (24 dB/oct)
-                        </span>
-                        <div class="flex items-center gap-3">
-                            <!-- Hard Cutoff Brick-Wall Toggle -->
-                            <label class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#191f2a] border border-slate-700/80 hover:border-rose-500/40 cursor-pointer transition" title="Switch between smooth 24 dB/oct Linkwitz-Riley and steep 48 dB/oct Brick-Wall hard cutoff">
-                                <input type="checkbox" id="hardCutoffToggle" class="sr-only peer">
-                                <div class="w-7 h-4 bg-slate-700 rounded-full relative peer-checked:bg-rose-500 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-3"></div>
-                                <span class="text-[10px] font-mono-tech font-semibold uppercase text-slate-300 peer-checked:text-rose-300">Hard Cutoff (48dB)</span>
-                            </label>
-                            <span id="filterChainStatus" class="text-[11px] font-mono-tech text-slate-400">Full Spectrum (Bypassed)</span>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <!-- Checkbox 1: High-Pass Filter 70 Hz -->
-                        <label for="hpfCheckbox" class="cursor-pointer flex items-start gap-3 p-3 rounded-xl bg-[#191f2a] hover:bg-[#1e2532] border border-[#2c3545] transition select-none">
-                            <input type="checkbox" id="hpfCheckbox" class="mt-0.5 w-4 h-4 rounded accent-amber-500 cursor-pointer">
-                            <div class="flex-1">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-xs font-semibold text-slate-100">High-Pass Filter (70 Hz)</span>
-                                    <span id="hpfBadge" class="text-[10px] font-mono-tech px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">OFF</span>
-                                </div>
-                                <p class="text-[11px] text-slate-400 mt-0.5">Cuts sub-bass rumble & mud below 70 Hz</p>
-                            </div>
-                        </label>
-
-                        <!-- Checkbox 2: Low-Pass Filter 12,000 Hz (12.0 kHz) -->
-                        <label for="lpfCheckbox" class="cursor-pointer flex items-start gap-3 p-3 rounded-xl bg-[#191f2a] hover:bg-[#1e2532] border border-[#2c3545] transition select-none">
-                            <input type="checkbox" id="lpfCheckbox" class="mt-0.5 w-4 h-4 rounded accent-amber-500 cursor-pointer">
-                            <div class="flex-1">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-xs font-semibold text-slate-100">Low-Pass Filter (12.0 kHz)</span>
-                                    <span id="lpfBadge" class="text-[10px] font-mono-tech px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">OFF</span>
-                                </div>
-                                <p class="text-[11px] text-slate-400 mt-0.5">Rolls off highs above 12,000 Hz (12.0 kHz)</p>
-                            </div>
-                        </label>
-                    </div>
-                </div>
-
+                <input id="seekSlider" type="range" min="0" max="100" value="0" step="0.1" disabled class="w-full h-2 bg-studio-900 rounded-lg appearance-none cursor-pointer accent-cyan-400 disabled:opacity-40">
             </div>
 
-            <!-- Right Column: Real-Time Visualizer & Playlist (5 cols on lg) -->
-            <div class="lg:col-span-5 p-4 sm:p-6 flex flex-col gap-4 bg-[#11141a]">
-                
-                <!-- Real-Time Spectrum + Stereo Vectorscope Visualizer -->
-                <div class="flex flex-col gap-2">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                            <i class="fa-solid fa-chart-simple text-sky-400"></i>
-                            Real-Time Spectrum & Stereo Field
-                        </span>
-                        <span class="text-[10px] font-mono-tech text-slate-500">20 Hz — 20 kHz</span>
-                    </div>
-                    <div class="relative w-full h-40 rounded-xl bg-[#0a0c10] border border-[#242b38] overflow-hidden shadow-inner">
-                        <canvas id="visualizerCanvas" class="w-full h-full block"></canvas>
-                        <!-- Frequency Marker Overlays -->
-                        <div class="absolute bottom-1 left-2 right-2 flex justify-between text-[9px] font-mono-tech text-slate-500 pointer-events-none">
-                            <span>20Hz</span>
-                            <span id="marker70" class="transition-colors">70Hz</span>
-                            <span>500Hz</span>
-                            <span>2kHz</span>
-                            <span id="marker12k" class="transition-colors">12kHz</span>
-                            <span>20kHz</span>
-                        </div>
-                    </div>
+            <!-- Buttons & Master Volume -->
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <!-- Previous Track Button -->
+                    <button id="prevBtn" disabled class="p-3 rounded-xl bg-studio-600 hover:bg-slate-600 disabled:opacity-40 text-slate-200 transition" title="上一首 / Previous">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
+                        </svg>
+                    </button>
+
+                    <!-- Play/Pause Button -->
+                    <button id="playPauseBtn" disabled class="w-12 h-12 rounded-2xl bg-cyan-500 hover:bg-cyan-400 disabled:bg-studio-600 disabled:text-slate-500 text-studio-900 font-bold flex items-center justify-center shadow-lg shadow-cyan-500/20 transition">
+                        <svg id="playIcon" class="w-6 h-6 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                        <svg id="pauseIcon" class="w-6 h-6 hidden" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                        </svg>
+                    </button>
+
+                    <!-- Next Track Button -->
+                    <button id="nextBtn" disabled class="p-3 rounded-xl bg-studio-600 hover:bg-slate-600 disabled:opacity-40 text-slate-200 transition" title="下一首 / Next">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
+                        </svg>
+                    </button>
+
+                    <!-- Stop Button -->
+                    <button id="stopBtn" disabled class="p-3 rounded-xl bg-studio-600 hover:bg-slate-600 disabled:opacity-40 text-slate-200 transition" title="停止 / Stop">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 6h12v12H6z"/>
+                        </svg>
+                    </button>
+
+                    <!-- Repeat Toggle Button (Default: OFF) -->
+                    <button id="repeatBtn" aria-pressed="false" class="px-3 py-2.5 rounded-xl bg-studio-900/70 hover:bg-studio-600 text-slate-400 border border-studio-600 text-xs font-medium flex items-center gap-1.5 transition" title="重複播放 / Repeat">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                        <span id="repeatLabel" data-i18n="repeatOffLabel">重複: 關</span>
+                    </button>
                 </div>
 
-                <!-- Interactive Playlist & Drag-and-Drop Zone -->
-                <div id="dropZone" class="flex-1 flex flex-col bg-[#151921] border-2 border-dashed border-[#2a3242] rounded-xl overflow-hidden min-h-[260px] transition-colors">
-                    <div class="px-3.5 py-2.5 bg-[#191e28] border-b border-[#262e3d] flex items-center justify-between">
-                        <div class="flex items-center gap-2">
-                            <i class="fa-solid fa-list-ul text-sky-400 text-xs"></i>
-                            <span class="text-xs font-semibold text-slate-200">Playlist</span>
-                            <span id="playlistCount" class="text-[11px] font-mono-tech px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-400">0 tracks</span>
-                        </div>
-                        <button id="clearPlaylistBtn" class="text-[11px] text-slate-400 hover:text-rose-400 transition hidden">
-                            Clear All
+                <!-- Master Output Volume -->
+                <div class="flex items-center gap-3 bg-studio-900/70 px-4 py-2.5 rounded-2xl border border-studio-600">
+                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                    </svg>
+                    <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.85" class="w-24 sm:w-32 h-1.5 bg-studio-700 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+                    <span id="volumeLabel" class="text-xs font-mono text-slate-300 w-9 text-right">85%</span>
+                </div>
+            </div>
+
+            <!-- Playlist Section -->
+            <div class="mt-1 pt-4 border-t border-studio-600/70">
+                <div class="flex items-center justify-between mb-2.5">
+                    <div class="flex items-center gap-2">
+                        <h3 data-i18n="playlistTitle" class="text-xs font-bold uppercase tracking-wider text-slate-300">播放清單</h3>
+                        <span id="playlistCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-studio-900 text-cyan-400 border border-studio-600">0</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="cursor-pointer px-2.5 py-1 rounded-lg bg-studio-600 hover:bg-slate-600 text-[11px] font-medium text-slate-200 transition flex items-center gap-1">
+                            <span>+</span>
+                            <span data-i18n="addTracksBtn">加入歌曲</span>
+                            <input type="file" id="addMoreTracksInput" accept="audio/*" multiple class="hidden">
+                        </label>
+                        <button id="clearPlaylistBtn" class="px-2.5 py-1 rounded-lg bg-studio-900/80 hover:bg-red-500/20 hover:text-red-300 text-[11px] font-medium text-slate-400 border border-studio-600 transition">
+                            <span data-i18n="clearPlaylistBtn">清空</span>
                         </button>
                     </div>
-
-                    <!-- Playlist Items Container -->
-                    <div id="playlistContainer" class="flex-1 overflow-y-auto divide-y divide-slate-800/60 max-h-[310px]">
-                        <!-- Empty State -->
-                        <div id="emptyPlaylistState" class="h-full min-h-[210px] flex flex-col items-center justify-center p-6 text-center">
-                            <div class="w-12 h-12 rounded-full bg-slate-800/80 flex items-center justify-center text-slate-400 mb-3">
-                                <i class="fa-solid fa-music text-lg"></i>
-                            </div>
-                            <p class="text-xs font-medium text-slate-300">Drag & drop audio files here</p>
-                            <p class="text-[11px] text-slate-500 mt-1 max-w-[230px]">Supports MP3, WAV, FLAC, OGG, M4A — or click <strong>Built-in Synth Demo</strong> above to test immediately.</p>
-                        </div>
-                    </div>
                 </div>
 
+                <!-- Playlist Items Container -->
+                <div id="playlistContainer" class="max-h-44 overflow-y-auto rounded-2xl bg-studio-900/80 border border-studio-600 divide-y divide-studio-700/70">
+                    <div id="emptyPlaylistMsg" data-i18n="emptyPlaylistMsg" class="py-6 text-center text-xs text-slate-500">
+                        播放清單暫時未有歌曲 — 你可以一次過揀選多個音訊檔案加入
+                    </div>
+                </div>
             </div>
-        </div>
-    </div>
+        </footer>
+    </main>
 
-    <!-- Toast Notification Banner -->
-    <div id="toast" class="fixed bottom-4 right-4 bg-slate-900/95 border border-sky-500/40 text-slate-100 text-xs px-4 py-2.5 rounded-xl shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 flex items-center gap-2 z-50">
-        <i class="fa-solid fa-circle-info text-sky-400"></i>
-        <span id="toastMessage">Message</span>
-    </div>
-
-    <!-- Hidden HTML5 Audio Element for Local Files -->
+    <!-- Hidden HTML5 Audio Element for Streaming File Playback -->
     <audio id="audioElement" crossorigin="anonymous"></audio>
 
     <script>
         /**
-         * Centralized Localization Dictionary (Ready for Cantonese strings)
+         * ============================================================================
+         * 粵語 / 英文 語言設定檔 (EDITABLE CANTONESE & ENGLISH TRANSLATIONS)
+         * 你可以直接喺下面修改 'yue' 入面嘅廣東話文字，或者直接修改上面 HTML 標籤內嘅文字。
+         * ============================================================================
          */
-        const i18n = {
+        const TRANSLATIONS = {
+            yue: {
+                pageTitle: 'SonicWall DSP — 磚牆濾波器及音效增強器',
+                langToggleBtnText: 'ENG Ver.',
+                appSubtitle: '48dB/oct 級聯磚牆濾波器 & 立體聲增強器',
+                loadAudioBtn: '載入音訊',
+                analyzerTitle: '即時 FFT 頻譜分析儀',
+                hpfTag: '超低頻切除',
+                hpfTitleSuffix: '磚牆高通濾波 (HPF)',
+                hpfDesc: '8階級聯巴特沃斯高通濾波器 (48 dB/倍頻程)。可自訂截止頻率同 Q 值，徹底過濾超低頻轟鳴。',
+                freqLabel: '頻率 (Hz)',
+                qFactorLabel: 'Q 值倍率',
+                slopeLabel: '斜率',
+                lpfTag: '超高頻切除',
+                lpfTitleSuffix: '線性磚牆低通 (LPF)',
+                lpfDesc: '線性相位 FIR 磚牆低通濾波器 (Windowed-Sinc)。零相位失真、無高頻刺耳諧振，精準平滑切除超高頻。',
+                lpfTapLabel: '陡峭度 / Q 阻尼',
+                phaseLabel: '相位',
+                enhancerTag: '中側立體聲 + 激勵器',
+                enhancerTitle: 'iTunes 風格音效增強',
+                enhancerDesc: '透過 Mid/Side 矩陣擴闊立體聲音場，同時增強低音暖度同人聲高頻通透感。',
+                enhanceAmountLabel: '增強強度',
+                stageLabel: '音場',
+                statusActive: '運作中',
+                statusBypassed: '已旁通',
+                noAudioLoaded: '未載入音訊 — 請揀選音訊檔案載入',
+                playlistTitle: '播放清單',
+                addTracksBtn: '加入歌曲',
+                clearPlaylistBtn: '清空',
+                emptyPlaylistMsg: '播放清單暫時未有歌曲 — 你可以一次過揀選多個音訊檔案加入',
+                repeatOffLabel: '重複: 關',
+                repeatOnLabel: '重複: 開'
+            },
             en: {
-                enhancerTitle: 'iTunes Sound Enhancer',
-                enhancerSubtitle: 'Mid/Side Stereo Widening + Dynamic Psychoacoustic Contour',
-                manualAdjustLabel: 'Manual Adjust',
-                sliderLow: 'Low (0% — Flat)',
-                sliderNormal: 'Normal (50%)',
-                sliderHigh: 'High (100% — Wide & Vivid)',
-                modWidthTitle: 'Stereo Width',
-                modWidthDesc: 'Mid/Side L-R',
-                modBassTitle: 'Bass Warmth',
-                modBassDesc: '90 Hz Low-Shelf',
-                modTrebleTitle: 'Air & Clarity',
-                modTrebleDesc: '11kHz / 500Hz',
-                badgeActive: 'ACTIVE',
-                badgeManual: 'MANUAL',
-                badgeBypassed: 'BYPASSED',
-                badgeOff: 'OFF'
+                pageTitle: 'SonicWall DSP — Brick-Wall Filters & Stereo Enhancer',
+                langToggleBtnText: '粵語版',
+                appSubtitle: '48dB/oct Cascaded Brick-Wall Filters & Stereo Enhancer',
+                loadAudioBtn: 'Load Audio',
+                analyzerTitle: 'REAL-TIME FFT SPECTRUM ANALYZER',
+                hpfTag: 'SUB-RUMBLE CUT',
+                hpfTitleSuffix: 'Brick-Wall HPF',
+                hpfDesc: 'Cascaded 8th-order Butterworth high-pass filter (48 dB/octave). Customize cutoff frequency and Q resonance to remove sub-bass rumble.',
+                freqLabel: 'FREQ (Hz)',
+                qFactorLabel: 'Q MULTIPLIER',
+                slopeLabel: 'SLOPE',
+                lpfTag: 'HIGH-FREQUENCY CUT',
+                lpfTitleSuffix: 'Linear-Phase LPF',
+                lpfDesc: 'Linear-phase FIR brick-wall low-pass filter (Windowed-Sinc). Zero phase distortion and zero harsh ringing at cutoff.',
+                lpfTapLabel: 'STEEPNESS / Q',
+                phaseLabel: 'PHASE',
+                enhancerTag: 'MID/SIDE + EXCITER',
+                enhancerTitle: 'Sound Enhancer',
+                enhancerDesc: 'Expands stereo soundstage via Mid/Side matrixing while applying dynamic bass warmth and crisp presence clarity.',
+                enhanceAmountLabel: 'ENHANCE AMOUNT',
+                stageLabel: 'STAGE',
+                statusActive: 'ACTIVE',
+                statusBypassed: 'BYPASSED',
+                noAudioLoaded: 'No audio loaded — Click Load Audio to select files',
+                playlistTitle: 'PLAYLIST',
+                addTracksBtn: 'Add Tracks',
+                clearPlaylistBtn: 'Clear',
+                emptyPlaylistMsg: 'Playlist is empty — Select one or multiple audio files to add',
+                repeatOffLabel: 'Repeat: OFF',
+                repeatOnLabel: 'Repeat: ON'
             }
         };
-        let currentLang = 'en';
-
-        function applyTranslations(lang = 'en') {
-            currentLang = lang;
-            const dict = i18n[lang] || i18n.en;
-            document.querySelectorAll('[data-i18n]').forEach(el => {
-                const key = el.getAttribute('data-i18n');
-                if (dict[key]) el.textContent = dict[key];
-            });
-            updateSoundEnhancerDSP();
-        }
 
         /**
-         * iTunes Sound Enhancer & Studio Audio Player
-         * Real-time Web Audio API Signal Chain:
-         * Source (HTMLAudioElement or Built-in Stereo Synth Generator)
-         *   -> Cascaded High-Pass Filter (70 Hz, 24 dB/oct Linkwitz-Riley, smooth bypass)
-         *   -> Cascaded Low-Pass Filter (12,000 Hz / 12.0 kHz, 24 dB/oct Linkwitz-Riley, smooth bypass)
-         *   -> iTunes Sound Enhancer Stage:
-         *        1) Dynamic Psychoacoustic EQ Contour (Low-Shelf 90Hz, Mid Dip 500Hz, High-Shelf 11kHz)
-         *        2) Mid/Side Stereo Widener Matrix (ChannelSplitter -> Mid(L+R) & Side(L-R) Gain -> ChannelMerger)
-         *   -> Master Volume Gain
-         *   -> Stereo & Spectrum AnalyserNodes (4096-bin FFT)
-         *   -> AudioDestinationNode
+         * SonicWall DSP Audio Engine
+         * Implements true cascaded 8th-order (48dB/oct) brick-wall Butterworth filters
+         * and an iTunes-style Mid/Side Stereo Enhancer + Psychoacoustic Exciter.
          */
+        class SonicWallEngine {
+            constructor() {
+                this.ctx = null;
+                this.isInitialized = false;
+                this.isPlaying = false;
+                this.hasCustomFile = false;
 
-        // --- State Management ---
-        const state = {
-            playlist: [],
-            currentIndex: -1,
-            isPlaying: false,
-            isShuffle: false,
-            repeatMode: 'all', // 'none', 'all', 'one'
-            enhancerEnabled: true,
-            enhancerAmount: 50, // 0 to 100 (Auto mode)
-            manualMode: false,
-            // 3 Independent Sub-Module Toggles & Manual Values
-            widthEnabled: true,
-            bassEnabled: true,
-            trebleEnabled: true,
-            manualWidthPct: 153, // 100% to 220%
-            manualBassDb: 2.4,   // 0.0 to 6.0 dB
-            manualTrebleDb: 2.9, // 0.0 to 6.5 dB
-            // Band-Limiting Filters
-            hpfEnabled: false,
-            lpfEnabled: false,
-            hardCutoff: false,
-            volume: 0.85,
-            isMuted: false,
-            isSeeking: false,
-            // Synth Demo playback state
-            synthPlaying: false,
-            synthStartTime: 0,
-            synthPauseOffset: 0,
-            synthDuration: 180,
-            synthTimer: null
-        };
+                // Playlist & Repeat state (Default: Repeat OFF)
+                this.playlist = [];
+                this.currentTrackIndex = -1;
+                this.repeatEnabled = false;
 
-        // --- Web Audio API Nodes ---
-        let audioCtx = null;
-        let mediaSourceNode = null;
-        let synthBusNode = null;
+                // Default to Cantonese ('yue')
+                this.currentLang = 'yue';
 
-        // Filter Nodes (4x 2nd-order stages per filter: 24 dB/oct Linkwitz-Riley or 48 dB/oct Butterworth Brick-Wall)
-        let hpfStages = [];
-        let lpfStages = [];
+                // Capture initial Cantonese HTML text directly from DOM so manual HTML edits are preserved
+                this.syncInitialCantoneseFromDOM();
 
-        // iTunes Sound Enhancer EQ Nodes
-        let eqLowShelf = null;
-        let eqMidDip = null;
-        let eqHighShelf = null;
+                // Effect states & editable filter parameters
+                this.hpf70Enabled = false;
+                this.hpfFreq = 70;
+                this.hpfQScale = 1.0;
 
-        // iTunes Sound Enhancer Mid/Side Stereo Widening Matrix Nodes
-        let msSplitter = null;
-        let msMerger = null;
-        let midGainL = null;
-        let midGainR = null;
-        let sideGainLPos = null;
-        let sideGainRNeg = null;
-        let sideGainLNeg = null;
-        let sideGainRPos = null;
+                this.lpf10kEnabled = false;
+                this.lpfFreq = 10000;
+                this.lpfQScale = 1.0;
 
-        // Master & Analysis Nodes
-        let masterGain = null;
-        let analyserMain = null;
-        let analyserL = null;
-        let analyserR = null;
-        let visSplitter = null;
+                this.enhancerEnabled = false;
+                this.enhancerAmount = 0.65;
 
-        // --- DOM Elements ---
-        const audioEl = document.getElementById('audioElement');
-        const fileInput = document.getElementById('fileInput');
-        const loadDemoBtn = document.getElementById('loadDemoBtn');
-        const dropZone = document.getElementById('dropZone');
-        const playlistContainer = document.getElementById('playlistContainer');
-        const emptyPlaylistState = document.getElementById('emptyPlaylistState');
-        const playlistCount = document.getElementById('playlistCount');
-        const clearPlaylistBtn = document.getElementById('clearPlaylistBtn');
+                // Base Butterworth 8th-order pole Q values
+                this.butterworthQ = [0.5098, 0.6013, 0.9000, 2.5629];
 
-        // LCD & Transport
-        const statusBadge = document.getElementById('statusBadge');
-        const playbackStateText = document.getElementById('playbackStateText');
-        const trackTitle = document.getElementById('trackTitle');
-        const trackMeta = document.getElementById('trackMeta');
-        const currentTimeEl = document.getElementById('currentTime');
-        const totalTimeEl = document.getElementById('totalTime');
-        const seekBar = document.getElementById('seekBar');
+                // DOM Elements
+                this.audioEl = document.getElementById('audioElement');
+                this.canvas = document.getElementById('spectrumCanvas');
+                this.canvasCtx = this.canvas.getContext('2d');
 
-        const playPauseBtn = document.getElementById('playPauseBtn');
-        const playPauseIcon = document.getElementById('playPauseIcon');
-        const prevBtn = document.getElementById('prevBtn');
-        const nextBtn = document.getElementById('nextBtn');
-        const shuffleBtn = document.getElementById('shuffleBtn');
-        const repeatBtn = document.getElementById('repeatBtn');
-        const muteBtn = document.getElementById('muteBtn');
-        const volumeIcon = document.getElementById('volumeIcon');
-        const volumeSlider = document.getElementById('volumeSlider');
-        const volumeLabel = document.getElementById('volumeLabel');
-
-        // iTunes Sound Enhancer UI
-        const enhancerToggle = document.getElementById('enhancerToggle');
-        const enhancerBadge = document.getElementById('enhancerBadge');
-        const enhancerPercent = document.getElementById('enhancerPercent');
-        const enhancerSlider = document.getElementById('enhancerSlider');
-        const autoSliderContainer = document.getElementById('autoSliderContainer');
-        const manualModeToggle = document.getElementById('manualModeToggle');
-
-        // 3 Independent Sub-Modules UI
-        const enableWidthCheckbox = document.getElementById('enableWidthCheckbox');
-        const enableBassCheckbox = document.getElementById('enableBassCheckbox');
-        const enableTrebleCheckbox = document.getElementById('enableTrebleCheckbox');
-
-        const manualWidthWrap = document.getElementById('manualWidthWrap');
-        const manualBassWrap = document.getElementById('manualBassWrap');
-        const manualTrebleWrap = document.getElementById('manualTrebleWrap');
-
-        const manualWidthSlider = document.getElementById('manualWidthSlider');
-        const manualBassSlider = document.getElementById('manualBassSlider');
-        const manualTrebleSlider = document.getElementById('manualTrebleSlider');
-
-        const cardWidth = document.getElementById('cardWidth');
-        const cardBass = document.getElementById('cardBass');
-        const cardTreble = document.getElementById('cardTreble');
-
-        const telemetryWidth = document.getElementById('telemetryWidth');
-        const telemetryWidthDb = document.getElementById('telemetryWidthDb');
-        const telemetryBass = document.getElementById('telemetryBass');
-        const telemetryTreble = document.getElementById('telemetryTreble');
-        const telemetryMid = document.getElementById('telemetryMid');
-
-        // Filter UI
-        const hpfCheckbox = document.getElementById('hpfCheckbox');
-        const lpfCheckbox = document.getElementById('lpfCheckbox');
-        const hardCutoffToggle = document.getElementById('hardCutoffToggle');
-        const filterHeaderTitle = document.getElementById('filterHeaderTitle');
-        const hpfBadge = document.getElementById('hpfBadge');
-        const lpfBadge = document.getElementById('lpfBadge');
-        const filterChainStatus = document.getElementById('filterChainStatus');
-        const marker70 = document.getElementById('marker70');
-        const marker12k = document.getElementById('marker12k');
-
-        // Visualizer Canvas
-        const canvas = document.getElementById('visualizerCanvas');
-        const ctx = canvas.getContext('2d');
-
-        // --- Helper: Toast Notification ---
-        let toastTimeout = null;
-        function showToast(msg) {
-            const toast = document.getElementById('toast');
-            const toastMessage = document.getElementById('toastMessage');
-            toastMessage.textContent = msg;
-            toast.classList.remove('opacity-0');
-            toast.classList.add('opacity-100');
-            clearTimeout(toastTimeout);
-            toastTimeout = setTimeout(() => {
-                toast.classList.remove('opacity-100');
-                toast.classList.add('opacity-0');
-            }, 2600);
-        }
-
-        // --- Helper: Format Seconds to M:SS ---
-        function formatTime(sec) {
-            if (!isFinite(sec) || sec < 0) return '0:00';
-            const m = Math.floor(sec / 60);
-            const s = Math.floor(sec % 60);
-            return `${m}:${s < 10 ? '0' : ''}${s}`;
-        }
-
-        // --- Initialize Web Audio API Graph ---
-        function initAudioEngine() {
-            if (audioCtx) {
-                if (audioCtx.state === 'suspended') {
-                    audioCtx.resume();
-                }
-                return;
+                this.bindUI();
+                this.applyLanguage(this.currentLang);
+                this.resizeCanvas();
+                window.addEventListener('resize', () => this.resizeCanvas());
+                this.startVisualizerLoop();
             }
 
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            audioCtx = new AudioContextClass();
-
-            // 1. Source Nodes
-            mediaSourceNode = audioCtx.createMediaElementSource(audioEl);
-            synthBusNode = audioCtx.createGain();
-            synthBusNode.gain.value = 1.0;
-
-            // Pre-Filter Input Bus
-            const inputBus = audioCtx.createGain();
-            mediaSourceNode.connect(inputBus);
-            synthBusNode.connect(inputBus);
-
-            // 2. Precision Filters (70 Hz High-Pass & 12,000 Hz Low-Pass)
-            // 4 cascaded biquad stages per filter:
-            // - Standard Mode: 2 active Linkwitz-Riley stages (24 dB/oct) + 2 bypassed
-            // - Hard Cutoff Mode: 4 active 8th-order Butterworth stages (48 dB/oct brick-wall cliff)
-            const nyquistSafe = Math.min(23500, audioCtx.sampleRate * 0.49);
-            hpfStages = [];
-            lpfStages = [];
-
-            for (let i = 0; i < 4; i++) {
-                const hpf = audioCtx.createBiquadFilter();
-                hpf.type = 'highpass';
-                hpf.frequency.value = 5;
-                hpf.Q.value = 0.7071;
-                hpfStages.push(hpf);
-
-                const lpf = audioCtx.createBiquadFilter();
-                lpf.type = 'lowpass';
-                lpf.frequency.value = nyquistSafe;
-                lpf.Q.value = 0.7071;
-                lpfStages.push(lpf);
-            }
-
-            // 3. iTunes Sound Enhancer: Psychoacoustic EQ Contour
-            eqLowShelf = audioCtx.createBiquadFilter();
-            eqLowShelf.type = 'lowshelf';
-            eqLowShelf.frequency.value = 90;
-            eqLowShelf.gain.value = 0;
-
-            eqMidDip = audioCtx.createBiquadFilter();
-            eqMidDip.type = 'peaking';
-            eqMidDip.frequency.value = 500;
-            eqMidDip.Q.value = 0.85;
-            eqMidDip.gain.value = 0;
-
-            eqHighShelf = audioCtx.createBiquadFilter();
-            eqHighShelf.type = 'highshelf';
-            eqHighShelf.frequency.value = 11000;
-            eqHighShelf.gain.value = 0;
-
-            // 4. iTunes Sound Enhancer: Mid/Side Stereo Widening Matrix
-            // Mid M = 0.5*(L + R), Side S = 0.5*(L - R)
-            // Output L' = M + w*S = 0.5*(1 + w)*L + 0.5*(1 - w)*R
-            // Output R' = M - w*S = 0.5*(1 - w)*L + 0.5*(1 + w)*R
-            msSplitter = audioCtx.createChannelSplitter(2);
-            msMerger = audioCtx.createChannelMerger(2);
-
-            midGainL = audioCtx.createGain();
-            midGainR = audioCtx.createGain();
-            sideGainLPos = audioCtx.createGain();
-            sideGainRNeg = audioCtx.createGain();
-            sideGainLNeg = audioCtx.createGain();
-            sideGainRPos = audioCtx.createGain();
-
-            // Left channel inputs to Merger
-            msSplitter.connect(midGainL, 0);
-            msSplitter.connect(sideGainLPos, 0);
-            msSplitter.connect(sideGainRNeg, 1);
-
-            midGainL.connect(msMerger, 0, 0);
-            sideGainLPos.connect(msMerger, 0, 0);
-            sideGainRNeg.connect(msMerger, 0, 0);
-
-            // Right channel inputs to Merger
-            msSplitter.connect(midGainR, 1);
-            msSplitter.connect(sideGainRPos, 1);
-            msSplitter.connect(sideGainLNeg, 0);
-
-            midGainR.connect(msMerger, 0, 1);
-            sideGainRPos.connect(msMerger, 0, 1);
-            sideGainLNeg.connect(msMerger, 0, 1);
-
-            // 5. Master Gain & Visualizers
-            masterGain = audioCtx.createGain();
-            masterGain.gain.value = state.volume;
-
-            analyserMain = audioCtx.createAnalyser();
-            analyserMain.fftSize = 4096; // High FFT resolution (~11.7 Hz/bin at 48 kHz) for crisp 70 Hz & 12 kHz visibility
-            analyserMain.smoothingTimeConstant = 0.78;
-            analyserMain.minDecibels = -95;
-            analyserMain.maxDecibels = -10;
-
-            visSplitter = audioCtx.createChannelSplitter(2);
-            analyserL = audioCtx.createAnalyser();
-            analyserR = audioCtx.createAnalyser();
-            analyserL.fftSize = 512;
-            analyserR.fftSize = 512;
-
-            // Connect DSP Chain Permanently in Series (Post-Filter -> Post-Enhancer -> Master -> Analyser & Destination)
-            inputBus.connect(hpfStages[0]);
-            for (let i = 0; i < hpfStages.length - 1; i++) {
-                hpfStages[i].connect(hpfStages[i + 1]);
-            }
-            hpfStages[hpfStages.length - 1].connect(lpfStages[0]);
-            for (let i = 0; i < lpfStages.length - 1; i++) {
-                lpfStages[i].connect(lpfStages[i + 1]);
-            }
-            lpfStages[lpfStages.length - 1].connect(eqLowShelf);
-
-            eqLowShelf.connect(eqMidDip);
-            eqMidDip.connect(eqHighShelf);
-            eqHighShelf.connect(msSplitter);
-            msMerger.connect(masterGain);
-
-            masterGain.connect(analyserMain);
-            masterGain.connect(visSplitter);
-            visSplitter.connect(analyserL, 0);
-            visSplitter.connect(analyserR, 1);
-            masterGain.connect(audioCtx.destination);
-
-            updateFilterRouting();
-            updateSoundEnhancerDSP();
-        }
-
-        // --- Smooth Click-Free Filter Cutoff Control (24 dB/oct LR4 or 48 dB/oct Brick-Wall) ---
-        function updateFilterRouting() {
-            const hpfOn = state.hpfEnabled;
-            const lpfOn = state.lpfEnabled;
-            const hard = state.hardCutoff;
-            const slopeLabel = hard ? '48 dB/oct Brick-Wall' : '24 dB/oct';
-
-            filterHeaderTitle.innerHTML = `<i class="fa-solid fa-sliders ${hard ? 'text-rose-400' : 'text-amber-400'}"></i> Precision Frequency Filters (${slopeLabel})`;
-
-            const activeBadgeClass = hard
-                ? 'text-[10px] font-mono-tech px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                : 'text-[10px] font-mono-tech px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40';
-
-            // Update UI Badges & Spectrum Markers
-            hpfBadge.textContent = hpfOn ? (hard ? '70 Hz HARD' : '70 Hz ON') : 'OFF';
-            hpfBadge.className = hpfOn
-                ? activeBadgeClass
-                : 'text-[10px] font-mono-tech px-1.5 py-0.2 rounded bg-slate-800 text-slate-400';
-
-            lpfBadge.textContent = lpfOn ? (hard ? '12k HARD' : '12.0 kHz ON') : 'OFF';
-            lpfBadge.className = lpfOn
-                ? activeBadgeClass
-                : 'text-[10px] font-mono-tech px-1.5 py-0.2 rounded bg-slate-800 text-slate-400';
-
-            marker70.className = hpfOn ? (hard ? 'text-rose-400 font-bold' : 'text-amber-400 font-bold') : 'transition-colors';
-            marker12k.className = lpfOn ? (hard ? 'text-rose-400 font-bold' : 'text-amber-400 font-bold') : 'transition-colors';
-
-            const statusColor = hard ? 'text-[11px] font-mono-tech text-rose-400' : 'text-[11px] font-mono-tech text-amber-400';
-            if (hpfOn && lpfOn) {
-                filterChainStatus.textContent = `Band-Pass: 70 Hz — 12.0 kHz (${slopeLabel})`;
-                filterChainStatus.className = statusColor;
-            } else if (hpfOn) {
-                filterChainStatus.textContent = `High-Pass Active: > 70 Hz (${slopeLabel})`;
-                filterChainStatus.className = statusColor;
-            } else if (lpfOn) {
-                filterChainStatus.textContent = `Low-Pass Active: < 12.0 kHz (${slopeLabel})`;
-                filterChainStatus.className = statusColor;
-            } else {
-                filterChainStatus.textContent = hard ? 'Hard Cutoff Armed (Bypassed)' : 'Full Spectrum (Bypassed)';
-                filterChainStatus.className = 'text-[11px] font-mono-tech text-slate-400';
-            }
-
-            if (!audioCtx || hpfStages.length === 0 || lpfStages.length === 0) return;
-
-            const now = audioCtx.currentTime;
-            const nyquistSafe = Math.min(23500, audioCtx.sampleRate * 0.49);
-
-            // Use gentle/damped pole Qs on extra brick-wall stages so stopband attenuation is deep
-            // without creating an artificial resonant peak right at the cutoff frequency
-            const brickWallQ = [0.7071, 0.7071, 0.5412, 0.5098];
-            const lr4Q = [0.7071, 0.7071, 0.5098, 0.5098];
-
-            for (let i = 0; i < 4; i++) {
-                const stageActiveInStandard = i < 2;
-                const hpfStageActive = hpfOn && (hard || stageActiveInStandard);
-                const lpfStageActive = lpfOn && (hard || stageActiveInStandard);
-
-                // Park inactive stages safely out-of-band with unity/damped Q (no resonant boost)
-                const targetHpfFreq = hpfStageActive ? 70 : 10;
-                const targetLpfFreq = lpfStageActive ? 12000 : nyquistSafe;
-                const targetHpfQ = hpfStageActive ? (hard ? brickWallQ[i] : lr4Q[i]) : 0.7071;
-                const targetLpfQ = lpfStageActive ? (hard ? brickWallQ[i] : lr4Q[i]) : 0.7071;
-
-                hpfStages[i].frequency.setTargetAtTime(targetHpfFreq, now, 0.008);
-                hpfStages[i].Q.setTargetAtTime(targetHpfQ, now, 0.008);
-
-                lpfStages[i].frequency.setTargetAtTime(targetLpfFreq, now, 0.008);
-                lpfStages[i].Q.setTargetAtTime(targetLpfQ, now, 0.008);
-            }
-        }
-
-        // --- Update iTunes Sound Enhancer DSP Parameters ---
-        function updateSoundEnhancerDSP() {
-            const dict = i18n[currentLang] || i18n.en;
-            const masterActive = state.enhancerEnabled;
-            const manual = state.manualMode;
-            const amount = state.enhancerAmount / 100; // 0.0 to 1.0
-
-            // Toggle Auto Slider vs Manual Sub-Sliders visibility
-            if (manual) {
-                autoSliderContainer.classList.add('opacity-35', 'pointer-events-none');
-                enhancerSlider.disabled = true;
-                enhancerPercent.textContent = 'MAN';
-                enhancerPercent.className = masterActive
-                    ? 'text-xl font-mono-tech font-bold text-amber-400'
-                    : 'text-xl font-mono-tech font-bold text-slate-500';
-            } else {
-                autoSliderContainer.classList.toggle('opacity-40', !masterActive);
-                autoSliderContainer.classList.toggle('pointer-events-none', !masterActive);
-                enhancerSlider.disabled = !masterActive;
-                enhancerPercent.textContent = `${state.enhancerAmount}%`;
-                enhancerPercent.className = masterActive
-                    ? 'text-xl font-mono-tech font-bold text-sky-400'
-                    : 'text-xl font-mono-tech font-bold text-slate-500';
-            }
-
-            // Show/Hide individual manual sliders inside each sub-module card
-            manualWidthWrap.classList.toggle('hidden', !manual);
-            manualBassWrap.classList.toggle('hidden', !manual);
-            manualTrebleWrap.classList.toggle('hidden', !manual);
-
-            // Enable/Disable individual checkboxes & sliders depending on master & sub-module toggles
-            enableWidthCheckbox.disabled = !masterActive;
-            enableBassCheckbox.disabled = !masterActive;
-            enableTrebleCheckbox.disabled = !masterActive;
-
-            manualWidthSlider.disabled = !(masterActive && state.widthEnabled);
-            manualBassSlider.disabled = !(masterActive && state.bassEnabled);
-            manualTrebleSlider.disabled = !(masterActive && state.trebleEnabled);
-
-            cardWidth.classList.toggle('opacity-45', !(masterActive && state.widthEnabled));
-            cardBass.classList.toggle('opacity-45', !(masterActive && state.bassEnabled));
-            cardTreble.classList.toggle('opacity-45', !(masterActive && state.trebleEnabled));
-
-            // Master Badge
-            if (!masterActive) {
-                enhancerBadge.textContent = dict.badgeBypassed;
-                enhancerBadge.className = 'text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700';
-            } else if (manual) {
-                enhancerBadge.textContent = dict.badgeManual;
-                enhancerBadge.className = 'text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30';
-            } else {
-                enhancerBadge.textContent = dict.badgeActive;
-                enhancerBadge.className = 'text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30';
-            }
-
-            // Calculate Effective DSP Values for each of the 3 Sub-Modules
-            let widthFactor = 1.0;
-            if (masterActive && state.widthEnabled) {
-                widthFactor = manual ? (state.manualWidthPct / 100) : (1.0 + amount * 1.05);
-            }
-
-            let lowGainDb = 0;
-            if (masterActive && state.bassEnabled) {
-                lowGainDb = manual ? state.manualBassDb : (amount * 4.8);
-            }
-
-            let highGainDb = 0;
-            let midGainDb = 0;
-            if (masterActive && state.trebleEnabled) {
-                highGainDb = manual ? state.manualTrebleDb : (amount * 5.8);
-                midGainDb = -(highGainDb * 0.31);
-            }
-
-            // Update Sub-Module Telemetry Readouts
-            const widthPctDisplay = Math.round(widthFactor * 100);
-            const sideBoostDb = widthFactor > 1.001 ? (20 * Math.log10(widthFactor)).toFixed(1) : '0.0';
-            telemetryWidth.textContent = (masterActive && state.widthEnabled) ? `${widthPctDisplay}%` : dict.badgeOff;
-            telemetryWidthDb.textContent = (masterActive && state.widthEnabled) ? `+${sideBoostDb} dB` : '0.0 dB';
-
-            telemetryBass.textContent = (masterActive && state.bassEnabled) ? `+${lowGainDb.toFixed(1)} dB` : dict.badgeOff;
-            telemetryTreble.textContent = (masterActive && state.trebleEnabled) ? `+${highGainDb.toFixed(1)} dB` : dict.badgeOff;
-            telemetryMid.textContent = (masterActive && state.trebleEnabled) ? `${midGainDb.toFixed(1)} dB` : '0.0 dB';
-
-            if (!audioCtx || !eqLowShelf) return;
-
-            const now = audioCtx.currentTime;
-
-            // Apply Psychoacoustic EQ Contour smoothly
-            eqLowShelf.gain.setTargetAtTime(lowGainDb, now, 0.02);
-            eqMidDip.gain.setTargetAtTime(midGainDb, now, 0.02);
-            eqHighShelf.gain.setTargetAtTime(highGainDb, now, 0.02);
-
-            // Apply Mid/Side Stereo Matrix Gains smoothly
-            const sameChannelGain = 0.5 * (1 + widthFactor);
-            const crossChannelGain = 0.5 * (1 - widthFactor);
-
-            midGainL.gain.setTargetAtTime(0.5, now, 0.02);
-            sideGainLPos.gain.setTargetAtTime(sameChannelGain - 0.5, now, 0.02);
-            sideGainRNeg.gain.setTargetAtTime(crossChannelGain, now, 0.02);
-
-            midGainR.gain.setTargetAtTime(0.5, now, 0.02);
-            sideGainRPos.gain.setTargetAtTime(sameChannelGain - 0.5, now, 0.02);
-            sideGainLNeg.gain.setTargetAtTime(crossChannelGain, now, 0.02);
-        }
-
-        // --- Built-In Generative Stereo Synth Track (Instant DSP Auditioning) ---
-        let synthInterval = null;
-        let synthStep = 0;
-
-        function startSynthPlayback(resumeFromOffset = 0) {
-            initAudioEngine();
-            stopSynthPlayback(false);
-
-            state.synthPlaying = true;
-            state.isPlaying = true;
-            state.synthPauseOffset = resumeFromOffset;
-            state.synthStartTime = audioCtx.currentTime - resumeFromOffset;
-
-            const chords = [
-                [130.81, 196.00, 246.94, 293.66, 329.63], // Cmaj9
-                [110.00, 164.81, 220.00, 261.63, 329.63], // Am7
-                [87.31,  130.81, 174.61, 220.00, 261.63], // Fmaj7
-                [98.00,  146.83, 196.00, 246.94, 293.66]  // G6
-            ];
-
-            function triggerSynthPulse() {
-                if (!state.synthPlaying || !audioCtx) return;
-                const now = audioCtx.currentTime;
-                const chord = chords[Math.floor(synthStep / 4) % chords.length];
-
-                // 1. Sub-Bass Note (65 Hz - 130 Hz -> Great for testing 70 Hz High-Pass Filter!)
-                if (synthStep % 4 === 0) {
-                    const subOsc = audioCtx.createOscillator();
-                    const subGain = audioCtx.createGain();
-                    subOsc.type = 'sine';
-                    subOsc.frequency.setValueAtTime(chord[0] * 0.5, now);
-
-                    subGain.gain.setValueAtTime(0.001, now);
-                    subGain.gain.exponentialRampToValueAtTime(0.28, now + 0.08);
-                    subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
-
-                    subOsc.connect(subGain);
-                    subGain.connect(synthBusNode);
-                    subOsc.start(now);
-                    subOsc.stop(now + 1.85);
-                }
-
-                // 2. Warm Stereo Pad Voices (Slightly panned L/R -> Great for testing iTunes Sound Enhancer!)
-                if (synthStep % 2 === 0) {
-                    chord.slice(1).forEach((freq, idx) => {
-                        const osc = audioCtx.createOscillator();
-                        const panner = audioCtx.createStereoPanner();
-                        const filter = audioCtx.createBiquadFilter();
-                        const env = audioCtx.createGain();
-
-                        osc.type = idx % 2 === 0 ? 'triangle' : 'sawtooth';
-                        osc.frequency.setValueAtTime(freq, now);
-                        osc.detune.setValueAtTime((idx % 2 === 0 ? -6 : 6), now);
-
-                        filter.type = 'lowpass';
-                        filter.frequency.setValueAtTime(1400, now);
-
-                        panner.pan.setValueAtTime((idx % 2 === 0 ? -0.45 : 0.45), now);
-
-                        env.gain.setValueAtTime(0.0005, now);
-                        env.gain.linearRampToValueAtTime(0.045, now + 0.25);
-                        env.gain.exponentialRampToValueAtTime(0.0005, now + 1.1);
-
-                        osc.connect(filter);
-                        filter.connect(panner);
-                        panner.connect(env);
-                        env.connect(synthBusNode);
-
-                        osc.start(now);
-                        osc.stop(now + 1.15);
-                    });
-                }
-
-                // 3. Crisp High-Frequency Air Shimmer (10 kHz - 15 kHz -> Great for testing 12.0 kHz Low-Pass Filter!)
-                const shimmerOsc = audioCtx.createOscillator();
-                const shimmerGain = audioCtx.createGain();
-                const shimmerPan = audioCtx.createStereoPanner();
-                const highNotes = [4186.01, 6271.93, 8372.02, 11840.0, 14080.0];
-                shimmerOsc.type = 'sine';
-                shimmerOsc.frequency.setValueAtTime(highNotes[synthStep % highNotes.length], now);
-                shimmerPan.pan.setValueAtTime(Math.sin(synthStep * 1.3) * 0.75, now);
-
-                shimmerGain.gain.setValueAtTime(0.0001, now);
-                shimmerGain.gain.linearRampToValueAtTime(0.032, now + 0.02);
-                shimmerGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
-
-                shimmerOsc.connect(shimmerPan);
-                shimmerPan.connect(shimmerGain);
-                shimmerGain.connect(synthBusNode);
-                shimmerOsc.start(now);
-                shimmerOsc.stop(now + 0.45);
-
-                synthStep++;
-            }
-
-            triggerSynthPulse();
-            synthInterval = setInterval(triggerSynthPulse, 480);
-
-            clearInterval(state.synthTimer);
-            state.synthTimer = setInterval(() => {
-                if (!state.synthPlaying || state.isSeeking) return;
-                const elapsed = audioCtx.currentTime - state.synthStartTime;
-                if (elapsed >= state.synthDuration) {
-                    if (state.repeatMode === 'one') {
-                        state.synthStartTime = audioCtx.currentTime;
-                    } else {
-                        handleTrackEnded();
+            /**
+             * Reads any inline Cantonese text edited directly in the HTML elements on load,
+             * making it effortless to customize Cantonese strings directly in HTML tags.
+             */
+            syncInitialCantoneseFromDOM() {
+                document.querySelectorAll('[data-i18n]').forEach(el => {
+                    const key = el.getAttribute('data-i18n');
+                    const text = el.textContent.trim();
+                    if (key && text && TRANSLATIONS.yue[key] !== undefined) {
+                        TRANSLATIONS.yue[key] = text;
                     }
+                });
+                const initialTrack = document.getElementById('trackTitle')?.textContent.trim();
+                if (initialTrack) {
+                    TRANSLATIONS.yue.noAudioLoaded = initialTrack;
+                }
+            }
+
+            /**
+             * Applies either Cantonese ('yue') or English ('en') across all UI elements
+             */
+            applyLanguage(lang) {
+                this.currentLang = lang;
+                const dict = TRANSLATIONS[lang];
+                document.documentElement.lang = lang === 'yue' ? 'zh-HK' : 'en';
+                document.title = dict.pageTitle;
+
+                document.getElementById('langToggleLabel').textContent = dict.langToggleBtnText;
+
+                document.querySelectorAll('[data-i18n]').forEach(el => {
+                    const key = el.getAttribute('data-i18n');
+                    if (dict[key]) {
+                        el.textContent = dict[key];
+                    }
+                });
+
+                // Update dynamic status labels
+                document.getElementById('status70Hz').textContent = this.hpf70Enabled ? dict.statusActive : dict.statusBypassed;
+                document.getElementById('status10kHz').textContent = this.lpf10kEnabled ? dict.statusActive : dict.statusBypassed;
+                document.getElementById('statusEnhancer').textContent = this.enhancerEnabled ? dict.statusActive : dict.statusBypassed;
+
+                // Update repeat button label
+                document.getElementById('repeatLabel').textContent = this.repeatEnabled ? dict.repeatOnLabel : dict.repeatOffLabel;
+
+                // Update track title if not playing a user-loaded audio file
+                if (!this.hasCustomFile) {
+                    document.getElementById('trackTitle').textContent = dict.noAudioLoaded;
+                }
+
+                this.renderPlaylist();
+            }
+
+            /**
+             * Initializes the Web Audio API graph on first user gesture
+             */
+            initAudioGraph() {
+                if (this.isInitialized) return;
+
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioContext();
+                document.getElementById('sampleRateBadge').textContent = `${(this.ctx.sampleRate / 1000).toFixed(1)} kHz / 32-BIT FLOAT`;
+
+                // Media Element Source
+                this.mediaSource = this.ctx.createMediaElementSource(this.audioEl);
+
+                // Input Router Node (receives either MediaElement or Test Synth)
+                this.inputNode = this.ctx.createGain();
+                this.mediaSource.connect(this.inputNode);
+
+                // ==========================================
+                // STAGE 1: BRICK-WALL HPF (8th-Order / 48dB/oct)
+                // ==========================================
+                this.hpf70Bypass = this.ctx.createGain();
+                this.hpf70Active = this.ctx.createGain();
+                this.hpf70Output = this.ctx.createGain();
+
+                this.hpf70Filters = this.createBrickWallFilter('highpass', this.hpfFreq, this.hpfQScale);
+                this.inputNode.connect(this.hpf70Bypass);
+                this.inputNode.connect(this.hpf70Filters[0]);
+                this.hpf70Filters[this.hpf70Filters.length - 1].connect(this.hpf70Active);
+
+                this.hpf70Bypass.connect(this.hpf70Output);
+                this.hpf70Active.connect(this.hpf70Output);
+
+                // ==========================================
+                // STAGE 2: LINEAR-PHASE FIR BRICK-WALL LPF
+                // Windowed-Sinc ConvolverNode (Zero Phase Distortion / No Harsh Ringing)
+                // ==========================================
+                this.lpf10kBypass = this.ctx.createGain();
+                this.lpf10kActive = this.ctx.createGain();
+                this.lpf10kOutput = this.ctx.createGain();
+
+                this.lpfConvolver = this.ctx.createConvolver();
+                this.lpfConvolver.normalize = false;
+                this.lpfConvolver.buffer = this.createLinearPhaseLPFBuffer(this.lpfFreq, this.lpfQScale);
+
+                this.hpf70Output.connect(this.lpf10kBypass);
+                this.hpf70Output.connect(this.lpfConvolver);
+                this.lpfConvolver.connect(this.lpf10kActive);
+
+                this.lpf10kBypass.connect(this.lpf10kOutput);
+                this.lpf10kActive.connect(this.lpf10kOutput);
+
+                // ==========================================
+                // STAGE 3: iTUNES-STYLE SOUND ENHANCER
+                // Combines Mid/Side Stereo Widening + Dynamic Bass & Presence EQ
+                // ==========================================
+                this.enhancerBypass = this.ctx.createGain();
+                this.enhancerActive = this.ctx.createGain();
+                this.enhancerOutput = this.ctx.createGain();
+
+                this.buildSoundEnhancerGraph(this.lpf10kOutput, this.enhancerActive);
+                this.lpf10kOutput.connect(this.enhancerBypass);
+
+                this.enhancerBypass.connect(this.enhancerOutput);
+                this.enhancerActive.connect(this.enhancerOutput);
+
+                // ==========================================
+                // MASTER GAIN, LIMITER & ANALYSER
+                // ==========================================
+                this.limiter = this.ctx.createDynamicsCompressor();
+                this.limiter.threshold.value = -1.0;
+                this.limiter.knee.value = 6.0;
+                this.limiter.ratio.value = 12.0;
+                this.limiter.attack.value = 0.003;
+                this.limiter.release.value = 0.1;
+
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = parseFloat(document.getElementById('volumeSlider').value);
+
+                this.analyser = this.ctx.createAnalyser();
+                this.analyser.fftSize = 4096;
+                this.analyser.smoothingTimeConstant = 0.82;
+
+                this.enhancerOutput.connect(this.limiter);
+                this.limiter.connect(this.masterGain);
+                this.masterGain.connect(this.analyser);
+                this.analyser.connect(this.ctx.destination);
+
+                // Initialize routing gains cleanly
+                this.updateRoutingStates(true);
+                this.isInitialized = true;
+            }
+
+            /**
+             * Creates a true 8th-order (48dB/octave) brick-wall filter by cascading
+             * four 2nd-order Butterworth BiquadFilterNodes with exact pole Q values.
+             */
+            createBrickWallFilter(type, frequency, qScale = 1.0) {
+                const stages = this.butterworthQ.map(q => {
+                    const biquad = this.ctx.createBiquadFilter();
+                    biquad.type = type;
+                    biquad.frequency.value = frequency;
+                    biquad.Q.value = q * qScale;
+                    return biquad;
+                });
+
+                for (let i = 0; i < stages.length - 1; i++) {
+                    stages[i].connect(stages[i + 1]);
+                }
+
+                return stages;
+            }
+
+            /**
+             * Synthesizes a linear-phase Windowed-Sinc FIR impulse response for the LPF.
+             * Uses a Blackman-Harris / Kaiser-style taper so high frequencies roll off
+             * cleanly like a mastering brick-wall filter with zero metallic ringing.
+             */
+            createLinearPhaseLPFBuffer(cutoffFreq, sharpnessScale = 1.0) {
+                const sampleRate = this.ctx.sampleRate;
+                // Tap count scales smoothly with sharpness (255 to 1023 odd taps for symmetric linear phase)
+                const baseTaps = Math.round(255 + (sharpnessScale - 0.5) * 220);
+                const numTaps = baseTaps % 2 === 0 ? baseTaps + 1 : baseTaps;
+                const half = (numTaps - 1) / 2;
+
+                const buffer = this.ctx.createBuffer(2, numTaps, sampleRate);
+                const fc = Math.min(0.49, Math.max(0.005, cutoffFreq / sampleRate));
+                const omega = 2 * Math.PI * fc;
+
+                // Slight gentle contour only when user pushes Q above 2.2, keeping default 1.00 completely flat
+                const edgePresence = Math.max(0, (sharpnessScale - 2.2) * 0.12);
+
+                const kernel = new Float32Array(numTaps);
+                let sum = 0;
+
+                for (let n = 0; n < numTaps; n++) {
+                    const m = n - half;
+
+                    // Ideal Sinc function
+                    const sinc = m === 0 ? 2 * fc : Math.sin(omega * m) / (Math.PI * m);
+
+                    // 4-term Blackman-Harris window for >92dB stopband attenuation and zero pre/post ringing harshness
+                    const ratio = (2 * Math.PI * n) / (numTaps - 1);
+                    const windowVal =
+                        0.35875 -
+                        0.48829 * Math.cos(ratio) +
+                        0.14128 * Math.cos(2 * ratio) -
+                        0.01168 * Math.cos(3 * ratio);
+
+                    // Optional subtle warm contour at high Q without resonant screech
+                    const contour = edgePresence > 0 ? (1 + edgePresence * Math.cos(omega * m * 0.85)) : 1;
+
+                    const sample = sinc * windowVal * contour;
+                    kernel[n] = sample;
+                    sum += sample;
+                }
+
+                // Unity DC gain normalization so volume stays identical when toggled
+                const normFactor = sum !== 0 ? 1 / sum : 1;
+                for (let ch = 0; ch < 2; ch++) {
+                    const channelData = buffer.getChannelData(ch);
+                    for (let n = 0; n < numTaps; n++) {
+                        channelData[n] = kernel[n] * normFactor;
+                    }
+                }
+
+                return buffer;
+            }
+
+            /**
+             * Updates HPF cutoff frequency (Hz) and Q multiplier in real time
+             */
+            updateHPFParameters() {
+                document.getElementById('hpfFreqHeading').textContent = this.hpfFreq;
+                document.getElementById('markerLabel70Hz').textContent = `${this.hpfFreq}Hz`;
+                if (!this.ctx || !this.hpf70Filters) return;
+                const now = this.ctx.currentTime;
+                this.hpf70Filters.forEach((biquad, idx) => {
+                    biquad.frequency.setTargetAtTime(this.hpfFreq, now, 0.02);
+                    biquad.Q.setTargetAtTime(this.butterworthQ[idx] * this.hpfQScale, now, 0.02);
+                });
+            }
+
+            /**
+             * Regenerates the linear-phase FIR impulse response when LPF Hz or Steepness/Q changes
+             */
+            updateLPFParameters() {
+                const formattedK = this.lpfFreq >= 1000
+                    ? `${(this.lpfFreq / 1000).toFixed(this.lpfFreq % 1000 === 0 ? 1 : 2)}k`
+                    : `${this.lpfFreq}`;
+                document.getElementById('lpfFreqHeading').textContent = formattedK;
+                document.getElementById('markerLabel10kHz').textContent = `${formattedK}Hz`;
+                if (!this.ctx || !this.lpfConvolver) return;
+                this.lpfConvolver.buffer = this.createLinearPhaseLPFBuffer(this.lpfFreq, this.lpfQScale);
+            }
+
+            /**
+             * Builds an iTunes-style Sound Enhancer using Mid/Side Stereo Matrixing
+             * combined with warm bass shelving and crisp upper-presence clarity.
+             */
+            buildSoundEnhancerGraph(inputNode, outputNode) {
+                const splitter = this.ctx.createChannelSplitter(2);
+                const merger = this.ctx.createChannelMerger(2);
+
+                const midGain = this.ctx.createGain();
+                midGain.gain.value = 0.5;
+
+                const sideL = this.ctx.createGain();
+                const sideR = this.ctx.createGain();
+                sideL.gain.value = 0.5;
+                sideR.gain.value = -0.5;
+
+                this.sideWidthGain = this.ctx.createGain();
+                this.sideInvertGain = this.ctx.createGain();
+                this.sideInvertGain.gain.value = -1.0;
+
+                // Bass warmth + presence air EQ
+                this.enhancerBass = this.ctx.createBiquadFilter();
+                this.enhancerBass.type = 'lowshelf';
+                this.enhancerBass.frequency.value = 110;
+
+                this.enhancerDip = this.ctx.createBiquadFilter();
+                this.enhancerDip.type = 'peaking';
+                this.enhancerDip.frequency.value = 420;
+                this.enhancerDip.Q.value = 1.2;
+
+                this.enhancerAir = this.ctx.createBiquadFilter();
+                this.enhancerAir.type = 'highshelf';
+                this.enhancerAir.frequency.value = 8500;
+
+                inputNode.connect(splitter);
+
+                // Mid = 0.5 * (L + R)
+                splitter.connect(midGain, 0);
+                splitter.connect(midGain, 1);
+
+                // Side = 0.5 * (L - R)
+                splitter.connect(sideL, 0);
+                splitter.connect(sideR, 1);
+                sideL.connect(this.sideWidthGain);
+                sideR.connect(this.sideWidthGain);
+
+                // Reconstruct L = Mid + Width * Side, R = Mid - Width * Side
+                midGain.connect(merger, 0, 0);
+                this.sideWidthGain.connect(merger, 0, 0);
+
+                midGain.connect(merger, 0, 1);
+                this.sideWidthGain.connect(this.sideInvertGain);
+                this.sideInvertGain.connect(merger, 0, 1);
+
+                merger.connect(this.enhancerBass);
+                this.enhancerBass.connect(this.enhancerDip);
+                this.enhancerDip.connect(this.enhancerAir);
+                this.enhancerAir.connect(outputNode);
+
+                this.updateEnhancerParameters();
+            }
+
+            /**
+             * Updates Sound Enhancer stereo width and EQ parameters smoothly
+             */
+            updateEnhancerParameters() {
+                if (!this.ctx || !this.sideWidthGain) return;
+                const amt = this.enhancerAmount;
+                const now = this.ctx.currentTime;
+                this.sideWidthGain.gain.setTargetAtTime(1.0 + amt * 0.85, now, 0.02);
+                this.enhancerBass.gain.setTargetAtTime(amt * 4.5, now, 0.02);
+                this.enhancerDip.gain.setTargetAtTime(-amt * 2.0, now, 0.02);
+                this.enhancerAir.gain.setTargetAtTime(amt * 5.0, now, 0.02);
+            }
+
+            /**
+             * Smoothly crossfades bypass vs active paths for each DSP module
+             */
+            updateRoutingStates(immediate = false) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const tc = immediate ? 0.001 : 0.02;
+
+                this.hpf70Active.gain.setTargetAtTime(this.hpf70Enabled ? 1 : 0, now, tc);
+                this.hpf70Bypass.gain.setTargetAtTime(this.hpf70Enabled ? 0 : 1, now, tc);
+
+                this.lpf10kActive.gain.setTargetAtTime(this.lpf10kEnabled ? 1 : 0, now, tc);
+                this.lpf10kBypass.gain.setTargetAtTime(this.lpf10kEnabled ? 0 : 1, now, tc);
+
+                this.enhancerActive.gain.setTargetAtTime(this.enhancerEnabled ? 1 : 0, now, tc);
+                this.enhancerBypass.gain.setTargetAtTime(this.enhancerEnabled ? 0 : 1, now, tc);
+            }
+
+            /**
+             * Adds uploaded audio files to the playlist
+             */
+            addFilesToPlaylist(fileList, replaceAndPlay = false) {
+                this.initAudioGraph();
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+
+                const newTracks = Array.from(fileList).map(file => ({
+                    name: file.name.replace(/\.[^/.]+$/, ''),
+                    url: URL.createObjectURL(file)
+                }));
+
+                if (replaceAndPlay) {
+                    this.playlist.forEach(item => URL.revokeObjectURL(item.url));
+                    this.playlist = newTracks;
+                    this.currentTrackIndex = -1;
+                    this.renderPlaylist();
+                    if (this.playlist.length > 0) {
+                        this.playTrackAtIndex(0);
+                    }
+                } else {
+                    const wasEmpty = this.playlist.length === 0;
+                    this.playlist.push(...newTracks);
+                    this.renderPlaylist();
+                    if (wasEmpty && this.playlist.length > 0) {
+                        this.playTrackAtIndex(0);
+                    }
+                }
+
+                this.enableTransportControls(this.playlist.length > 0);
+            }
+
+            /**
+             * Loads and starts playing the playlist track at the given index
+             */
+            playTrackAtIndex(index) {
+                if (index < 0 || index >= this.playlist.length) return;
+                this.initAudioGraph();
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+
+                this.currentTrackIndex = index;
+                const track = this.playlist[index];
+                this.hasCustomFile = true;
+
+                this.audioEl.src = track.url;
+                this.audioEl.load();
+                document.getElementById('trackTitle').textContent = track.name;
+                document.getElementById('seekSlider').disabled = false;
+
+                this.audioEl.play().then(() => {
+                    this.isPlaying = true;
+                    this.updatePlayPauseIcons(true);
+                }).catch(() => {
+                    this.isPlaying = false;
+                    this.updatePlayPauseIcons(false);
+                });
+
+                this.enableTransportControls(true);
+                this.renderPlaylist();
+            }
+
+            playPreviousTrack() {
+                if (this.playlist.length === 0) return;
+                if (this.audioEl.currentTime > 3) {
+                    this.audioEl.currentTime = 0;
                     return;
                 }
-                currentTimeEl.textContent = formatTime(elapsed);
-                seekBar.value = (elapsed / state.synthDuration) * 100;
-            }, 200);
-
-            updateTransportUI();
-        }
-
-        function stopSynthPlayback(resetOffset = true) {
-            state.synthPlaying = false;
-            clearInterval(synthInterval);
-            clearInterval(state.synthTimer);
-            if (resetOffset) {
-                state.synthPauseOffset = 0;
-            } else if (audioCtx) {
-                state.synthPauseOffset = Math.max(0, audioCtx.currentTime - state.synthStartTime);
-            }
-        }
-
-        // --- Playlist Management ---
-        function addTracksToPlaylist(newTracks, autoPlayFirst = false) {
-            const wasEmpty = state.playlist.length === 0;
-            state.playlist.push(...newTracks);
-            renderPlaylist();
-
-            if ((wasEmpty || autoPlayFirst) && newTracks.length > 0) {
-                const startIndex = autoPlayFirst ? state.playlist.length - newTracks.length : 0;
-                loadAndPlayTrack(startIndex);
-            }
-        }
-
-        function removeTrack(index, event) {
-            event.stopPropagation();
-            const removed = state.playlist[index];
-            if (removed && removed.url && !removed.isSynth) {
-                URL.revokeObjectURL(removed.url);
-            }
-            state.playlist.splice(index, 1);
-
-            if (state.playlist.length === 0) {
-                stopAllPlayback();
-                state.currentIndex = -1;
-                trackTitle.textContent = 'No Track Loaded';
-                trackMeta.textContent = '48.0 kHz • Stereo • 32-Bit Float DSP';
-                currentTimeEl.textContent = '0:00';
-                totalTimeEl.textContent = '/ 0:00';
-                seekBar.value = 0;
-                seekBar.disabled = true;
-                updateTransportUI();
-            } else if (index === state.currentIndex) {
-                const nextIdx = Math.min(index, state.playlist.length - 1);
-                loadAndPlayTrack(nextIdx);
-            } else if (index < state.currentIndex) {
-                state.currentIndex--;
+                const prevIndex = this.currentTrackIndex > 0
+                    ? this.currentTrackIndex - 1
+                    : (this.repeatEnabled ? this.playlist.length - 1 : 0);
+                this.playTrackAtIndex(prevIndex);
             }
 
-            renderPlaylist();
-        }
-
-        function renderPlaylist() {
-            playlistCount.textContent = `${state.playlist.length} track${state.playlist.length === 1 ? '' : 's'}`;
-            clearPlaylistBtn.classList.toggle('hidden', state.playlist.length === 0);
-
-            if (state.playlist.length === 0) {
-                playlistContainer.innerHTML = '';
-                playlistContainer.appendChild(emptyPlaylistState);
-                return;
+            playNextTrack(fromAutoEnd = false) {
+                if (this.playlist.length === 0) return;
+                if (this.currentTrackIndex < this.playlist.length - 1) {
+                    this.playTrackAtIndex(this.currentTrackIndex + 1);
+                } else if (this.repeatEnabled) {
+                    this.playTrackAtIndex(0);
+                } else if (fromAutoEnd) {
+                    this.isPlaying = false;
+                    this.updatePlayPauseIcons(false);
+                }
             }
 
-            playlistContainer.innerHTML = '';
-            state.playlist.forEach((track, idx) => {
-                const isCurrent = idx === state.currentIndex;
-                const item = document.createElement('div');
-                item.className = `px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition ${
-                    isCurrent
-                        ? 'bg-sky-500/15 border-l-2 border-l-sky-400'
-                        : 'hover:bg-slate-800/50'
-                }`;
-                item.onclick = () => loadAndPlayTrack(idx);
+            removeTrackAtIndex(index) {
+                if (index < 0 || index >= this.playlist.length) return;
+                URL.revokeObjectURL(this.playlist[index].url);
+                this.playlist.splice(index, 1);
 
-                item.innerHTML = `
-                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                        <span class="w-5 text-center font-mono-tech text-[11px] ${isCurrent ? 'text-sky-400 font-bold' : 'text-slate-500'}">
-                            ${isCurrent && state.isPlaying ? '<i class="fa-solid fa-volume-high animate-pulse"></i>' : idx + 1}
-                        </span>
-                        <div class="min-w-0 flex-1">
-                            <p class="text-xs font-medium truncate ${isCurrent ? 'text-sky-200' : 'text-slate-200'}">${track.name}</p>
-                            <p class="text-[10px] font-mono-tech text-slate-500">${track.isSynth ? 'Web Audio Real-Time Synth' : track.formatLabel}</p>
+                if (this.playlist.length === 0) {
+                    this.clearPlaylist();
+                    return;
+                }
+
+                if (index === this.currentTrackIndex) {
+                    const nextIdx = Math.min(index, this.playlist.length - 1);
+                    this.playTrackAtIndex(nextIdx);
+                } else if (index < this.currentTrackIndex) {
+                    this.currentTrackIndex--;
+                    this.renderPlaylist();
+                } else {
+                    this.renderPlaylist();
+                }
+            }
+
+            clearPlaylist() {
+                this.playlist.forEach(item => URL.revokeObjectURL(item.url));
+                this.playlist = [];
+                this.currentTrackIndex = -1;
+                this.hasCustomFile = false;
+                this.isPlaying = false;
+
+                this.audioEl.pause();
+                this.audioEl.removeAttribute('src');
+                this.audioEl.load();
+
+                document.getElementById('trackTitle').textContent = TRANSLATIONS[this.currentLang].noAudioLoaded;
+                document.getElementById('currentTime').textContent = '0:00';
+                document.getElementById('durationTime').textContent = '0:00';
+                const seekSlider = document.getElementById('seekSlider');
+                seekSlider.value = 0;
+                seekSlider.disabled = true;
+
+                this.updatePlayPauseIcons(false);
+                this.enableTransportControls(false);
+                this.renderPlaylist();
+            }
+
+            renderPlaylist() {
+                const container = document.getElementById('playlistContainer');
+                const badge = document.getElementById('playlistCountBadge');
+                const dict = TRANSLATIONS[this.currentLang];
+
+                badge.textContent = this.playlist.length;
+
+                if (this.playlist.length === 0) {
+                    container.innerHTML = `<div id="emptyPlaylistMsg" class="py-6 text-center text-xs text-slate-500">${this.escapeHTML(dict.emptyPlaylistMsg)}</div>`;
+                    return;
+                }
+
+                container.innerHTML = this.playlist.map((track, idx) => {
+                    const isCurrent = idx === this.currentTrackIndex;
+                    return `
+                        <div data-track-idx="${idx}" class="playlist-row flex items-center justify-between px-3.5 py-2.5 text-xs cursor-pointer transition ${isCurrent ? 'bg-cyan-500/15 text-cyan-300 font-semibold' : 'text-slate-300 hover:bg-studio-700/60'}">
+                            <div class="flex items-center gap-2.5 min-w-0 pr-2">
+                                <span class="font-mono text-[11px] ${isCurrent ? 'text-cyan-400' : 'text-slate-500'} w-5 shrink-0">${isCurrent ? '▶' : idx + 1}</span>
+                                <span class="truncate">${this.escapeHTML(track.name)}</span>
+                            </div>
+                            <button data-remove-idx="${idx}" class="remove-track-btn px-2 py-0.5 rounded text-slate-400 hover:text-red-400 hover:bg-studio-800 transition shrink-0" title="Remove">×</button>
                         </div>
-                    </div>
-                    <div class="flex items-center gap-2 shrink-0">
-                        <span class="text-[11px] font-mono-tech text-slate-400">${track.duration ? formatTime(track.duration) : '--:--'}</span>
-                        <button class="remove-track-btn p-1.5 text-slate-500 hover:text-rose-400 rounded transition" title="Remove track">
-                            <i class="fa-solid fa-xmark text-xs"></i>
-                        </button>
-                    </div>
-                `;
+                    `;
+                }).join('');
 
-                item.querySelector('.remove-track-btn').onclick = (e) => removeTrack(idx, e);
-                playlistContainer.appendChild(item);
-            });
-        }
+                container.querySelectorAll('.playlist-row').forEach(row => {
+                    row.addEventListener('click', (e) => {
+                        if (e.target.closest('.remove-track-btn')) return;
+                        const idx = parseInt(row.getAttribute('data-track-idx'), 10);
+                        this.playTrackAtIndex(idx);
+                    });
+                });
 
-        // --- Playback Engine ---
-        function stopAllPlayback() {
-            audioEl.pause();
-            audioEl.currentTime = 0;
-            stopSynthPlayback(true);
-            state.isPlaying = false;
-        }
-
-        function loadAndPlayTrack(index) {
-            if (index < 0 || index >= state.playlist.length) return;
-            initAudioEngine();
-            stopAllPlayback();
-
-            state.currentIndex = index;
-            const track = state.playlist[index];
-
-            trackTitle.textContent = track.name;
-            seekBar.disabled = false;
-            seekBar.value = 0;
-            currentTimeEl.textContent = '0:00';
-
-            if (track.isSynth) {
-                trackMeta.textContent = `${(audioCtx.sampleRate / 1000).toFixed(1)} kHz • Generative Stereo Synth • Full-Spectrum DSP Test`;
-                totalTimeEl.textContent = `/ ${formatTime(state.synthDuration)}`;
-                startSynthPlayback(0);
-            } else {
-                trackMeta.textContent = `${(audioCtx.sampleRate / 1000).toFixed(1)} kHz • ${track.formatLabel} • 32-Bit Float DSP`;
-                audioEl.src = track.url;
-                audioEl.play().then(() => {
-                    state.isPlaying = true;
-                    updateTransportUI();
-                    renderPlaylist();
-                }).catch(err => {
-                    showToast('Playback prevented: click Play to resume audio.');
-                    console.error(err);
+                container.querySelectorAll('.remove-track-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const idx = parseInt(btn.getAttribute('data-remove-idx'), 10);
+                        this.removeTrackAtIndex(idx);
+                    });
                 });
             }
 
-            updateTransportUI();
-            renderPlaylist();
-        }
-
-        function togglePlayPause() {
-            if (state.playlist.length === 0) {
-                loadDemoTrack(true);
-                return;
+            escapeHTML(str) {
+                return str.replace(/[&<>"']/g, m => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[m]));
             }
 
-            if (state.currentIndex === -1) {
-                loadAndPlayTrack(0);
-                return;
-            }
+            /**
+             * Binds all UI buttons, toggles, and sliders
+             */
+            bindUI() {
+                // Language Toggle Button (Cantonese <-> English)
+                document.getElementById('langToggleBtn').addEventListener('click', () => {
+                    const nextLang = this.currentLang === 'yue' ? 'en' : 'yue';
+                    this.applyLanguage(nextLang);
+                });
 
-            initAudioEngine();
-            const currentTrack = state.playlist[state.currentIndex];
+                // Header File Loader (replaces/starts playback with selected files)
+                document.getElementById('audioFileInput').addEventListener('change', (e) => {
+                    if (!e.target.files?.length) return;
+                    this.addFilesToPlaylist(e.target.files, true);
+                    e.target.value = '';
+                });
 
-            if (state.isPlaying) {
-                if (currentTrack.isSynth) {
-                    stopSynthPlayback(false);
-                } else {
-                    audioEl.pause();
-                }
-                state.isPlaying = false;
-            } else {
-                if (currentTrack.isSynth) {
-                    startSynthPlayback(state.synthPauseOffset);
-                } else {
-                    audioEl.play();
-                }
-                state.isPlaying = true;
-            }
+                // Playlist "Add Tracks" Input (appends files without interrupting current track unless idle)
+                document.getElementById('addMoreTracksInput').addEventListener('change', (e) => {
+                    if (!e.target.files?.length) return;
+                    this.addFilesToPlaylist(e.target.files, false);
+                    e.target.value = '';
+                });
 
-            updateTransportUI();
-            renderPlaylist();
-        }
+                // Clear Playlist Button
+                document.getElementById('clearPlaylistBtn').addEventListener('click', () => {
+                    this.clearPlaylist();
+                });
 
-        function handleTrackEnded() {
-            if (state.repeatMode === 'one') {
-                loadAndPlayTrack(state.currentIndex);
-                return;
-            }
+                // Previous / Next Track Buttons
+                document.getElementById('prevBtn').addEventListener('click', () => {
+                    this.playPreviousTrack();
+                });
 
-            if (state.isShuffle && state.playlist.length > 1) {
-                let nextIdx;
-                do {
-                    nextIdx = Math.floor(Math.random() * state.playlist.length);
-                } while (nextIdx === state.currentIndex);
-                loadAndPlayTrack(nextIdx);
-                return;
-            }
+                document.getElementById('nextBtn').addEventListener('click', () => {
+                    this.playNextTrack(false);
+                });
 
-            if (state.currentIndex + 1 < state.playlist.length) {
-                loadAndPlayTrack(state.currentIndex + 1);
-            } else if (state.repeatMode === 'all' && state.playlist.length > 0) {
-                loadAndPlayTrack(0);
-            } else {
-                state.isPlaying = false;
-                updateTransportUI();
-                renderPlaylist();
-            }
-        }
+                // Repeat Toggle Button (Default: OFF)
+                document.getElementById('repeatBtn').addEventListener('click', () => {
+                    this.repeatEnabled = !this.repeatEnabled;
+                    const btn = document.getElementById('repeatBtn');
+                    const label = document.getElementById('repeatLabel');
+                    const dict = TRANSLATIONS[this.currentLang];
 
-        function updateTransportUI() {
-            if (state.isPlaying) {
-                playPauseIcon.className = 'fa-solid fa-pause text-base';
-                statusBadge.className = 'inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping';
-                playbackStateText.textContent = 'PLAYING — REAL-TIME DSP ACTIVE';
-            } else {
-                playPauseIcon.className = 'fa-solid fa-play text-base ml-0.5';
-                statusBadge.className = 'inline-block w-2 h-2 rounded-full bg-emerald-500/40';
-                playbackStateText.textContent = state.currentIndex >= 0 ? 'PAUSED' : 'READY — SELECT OR LOAD TRACK';
-            }
-        }
+                    btn.setAttribute('aria-pressed', this.repeatEnabled);
+                    label.textContent = this.repeatEnabled ? dict.repeatOnLabel : dict.repeatOffLabel;
 
-        // --- Load Built-In Synth Demo ---
-        function loadDemoTrack(autoPlay = true) {
-            const existingDemoIdx = state.playlist.findIndex(t => t.isSynth);
-            if (existingDemoIdx !== -1) {
-                if (autoPlay) loadAndPlayTrack(existingDemoIdx);
-                return;
-            }
-
-            addTracksToPlaylist([{
-                id: 'demo-synth-' + Date.now(),
-                name: 'iTunes DSP Reference — Wide Stereo Pad & Sub/Air Sweep',
-                url: null,
-                duration: state.synthDuration,
-                isSynth: true,
-                formatLabel: 'SYNTH DSP'
-            }], autoPlay);
-
-            showToast('Loaded Built-in Synth Demo (Sub-Bass 65Hz + Stereo Pad + 14kHz Air)');
-        }
-
-        // --- Handle Local File Uploads ---
-        function handleFiles(fileList) {
-            const files = Array.from(fileList).filter(f => f.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac)$/i.test(f.name));
-            if (files.length === 0) {
-                showToast('Please select valid audio files (MP3, WAV, FLAC, OGG, M4A).');
-                return;
-            }
-
-            const newTracks = files.map(file => {
-                const url = URL.createObjectURL(file);
-                const ext = file.name.split('.').pop().toUpperCase();
-                const trackObj = {
-                    id: 'file-' + Math.random().toString(36).slice(2),
-                    name: file.name.replace(/\.[^/.]+$/, ''),
-                    url,
-                    duration: 0,
-                    isSynth: false,
-                    formatLabel: ext
-                };
-
-                const tempAudio = new Audio();
-                tempAudio.src = url;
-                tempAudio.addEventListener('loadedmetadata', () => {
-                    trackObj.duration = tempAudio.duration;
-                    renderPlaylist();
-                    if (state.playlist[state.currentIndex]?.id === trackObj.id) {
-                        totalTimeEl.textContent = `/ ${formatTime(trackObj.duration)}`;
+                    if (this.repeatEnabled) {
+                        btn.classList.remove('bg-studio-900/70', 'text-slate-400', 'border-studio-600');
+                        btn.classList.add('bg-cyan-500/20', 'text-cyan-300', 'border-cyan-500/50');
+                    } else {
+                        btn.classList.remove('bg-cyan-500/20', 'text-cyan-300', 'border-cyan-500/50');
+                        btn.classList.add('bg-studio-900/70', 'text-slate-400', 'border-studio-600');
                     }
                 });
 
-                return trackObj;
-            });
+                // Play / Pause Transport
+                document.getElementById('playPauseBtn').addEventListener('click', () => {
+                    if (!this.isInitialized) return;
+                    if (this.ctx.state === 'suspended') this.ctx.resume();
 
-            addTracksToPlaylist(newTracks, state.playlist.length === 0);
-            showToast(`Added ${newTracks.length} track${newTracks.length > 1 ? 's' : ''} to playlist`);
-        }
+                    if (this.audioEl.paused) {
+                        if (!this.audioEl.src && this.playlist.length > 0) {
+                            this.playTrackAtIndex(0);
+                            return;
+                        }
+                        this.audioEl.play().then(() => {
+                            this.isPlaying = true;
+                            this.updatePlayPauseIcons(true);
+                        });
+                    } else {
+                        this.audioEl.pause();
+                        this.isPlaying = false;
+                        this.updatePlayPauseIcons(false);
+                    }
+                });
 
-        // --- Event Listeners ---
-        loadDemoBtn.addEventListener('click', () => loadDemoTrack(true));
-        fileInput.addEventListener('change', (e) => {
-            handleFiles(e.target.files);
-            fileInput.value = '';
-        });
+                // Stop Transport
+                document.getElementById('stopBtn').addEventListener('click', () => {
+                    this.audioEl.pause();
+                    this.audioEl.currentTime = 0;
+                    this.isPlaying = false;
+                    this.updatePlayPauseIcons(false);
+                });
 
-        // Drag and Drop Playlist Support
-        ['dragenter', 'dragover'].forEach(evtName => {
-            dropZone.addEventListener(evtName, (e) => {
-                e.preventDefault();
-                dropZone.classList.add('border-sky-400', 'bg-sky-500/5');
-            });
-        });
-        ['dragleave', 'drop'].forEach(evtName => {
-            dropZone.addEventListener(evtName, (e) => {
-                e.preventDefault();
-                dropZone.classList.remove('border-sky-400', 'bg-sky-500/5');
-            });
-        });
-        dropZone.addEventListener('drop', (e) => {
-            if (e.dataTransfer?.files?.length) {
-                handleFiles(e.dataTransfer.files);
+                // Seek Slider & Audio Time Events
+                const seekSlider = document.getElementById('seekSlider');
+                seekSlider.addEventListener('input', (e) => {
+                    if (!isFinite(this.audioEl.duration)) return;
+                    this.audioEl.currentTime = (parseFloat(e.target.value) / 100) * this.audioEl.duration;
+                });
+
+                this.audioEl.addEventListener('timeupdate', () => {
+                    if (!isFinite(this.audioEl.duration)) return;
+                    seekSlider.value = (this.audioEl.currentTime / this.audioEl.duration) * 100;
+                    document.getElementById('currentTime').textContent = this.formatTime(this.audioEl.currentTime);
+                    document.getElementById('durationTime').textContent = this.formatTime(this.audioEl.duration);
+                });
+
+                this.audioEl.addEventListener('loadedmetadata', () => {
+                    document.getElementById('durationTime').textContent = this.formatTime(this.audioEl.duration);
+                });
+
+                this.audioEl.addEventListener('ended', () => {
+                    this.playNextTrack(true);
+                });
+
+                // Master Volume Slider
+                document.getElementById('volumeSlider').addEventListener('input', (e) => {
+                    const val = parseFloat(e.target.value);
+                    document.getElementById('volumeLabel').textContent = `${Math.round(val * 100)}%`;
+                    if (this.masterGain && this.ctx) {
+                        this.masterGain.gain.setTargetAtTime(val, this.ctx.currentTime, 0.015);
+                    }
+                });
+
+                // Toggle 1: Brick-Wall HPF
+                document.getElementById('toggle70Hz').addEventListener('click', () => {
+                    this.initAudioGraph();
+                    this.hpf70Enabled = !this.hpf70Enabled;
+                    this.updateToggleUI('toggle70Hz', 'card70Hz', 'status70Hz', this.hpf70Enabled, 'amber');
+                    this.updateRoutingStates();
+                });
+
+                // Editable HPF Frequency (Slider + Number Input)
+                const hpfFreqSlider = document.getElementById('hpfFreqSlider');
+                const hpfFreqInput = document.getElementById('hpfFreqInput');
+                const setHpfFreq = (rawVal) => {
+                    const clamped = Math.min(500, Math.max(20, Math.round(Number(rawVal) || 70)));
+                    this.hpfFreq = clamped;
+                    hpfFreqSlider.value = clamped;
+                    hpfFreqInput.value = clamped;
+                    this.updateHPFParameters();
+                };
+                hpfFreqSlider.addEventListener('input', (e) => setHpfFreq(e.target.value));
+                hpfFreqInput.addEventListener('change', (e) => setHpfFreq(e.target.value));
+
+                // Editable HPF Q Multiplier (Slider + Number Input)
+                const hpfQSlider = document.getElementById('hpfQSlider');
+                const hpfQInput = document.getElementById('hpfQInput');
+                const setHpfQ = (rawVal) => {
+                    const clamped = Math.min(4.0, Math.max(0.5, Number(rawVal) || 1.0));
+                    this.hpfQScale = clamped;
+                    hpfQSlider.value = clamped.toFixed(2);
+                    hpfQInput.value = clamped.toFixed(2);
+                    this.updateHPFParameters();
+                };
+                hpfQSlider.addEventListener('input', (e) => setHpfQ(e.target.value));
+                hpfQInput.addEventListener('change', (e) => setHpfQ(e.target.value));
+
+                // Toggle 2: Brick-Wall LPF
+                document.getElementById('toggle10kHz').addEventListener('click', () => {
+                    this.initAudioGraph();
+                    this.lpf10kEnabled = !this.lpf10kEnabled;
+                    this.updateToggleUI('toggle10kHz', 'card10kHz', 'status10kHz', this.lpf10kEnabled, 'cyan');
+                    this.updateRoutingStates();
+                });
+
+                // Editable LPF Frequency (Slider + Number Input)
+                const lpfFreqSlider = document.getElementById('lpfFreqSlider');
+                const lpfFreqInput = document.getElementById('lpfFreqInput');
+                const setLpfFreq = (rawVal) => {
+                    const clamped = Math.min(20000, Math.max(1000, Math.round(Number(rawVal) || 10000)));
+                    this.lpfFreq = clamped;
+                    lpfFreqSlider.value = clamped;
+                    lpfFreqInput.value = clamped;
+                    this.updateLPFParameters();
+                };
+                lpfFreqSlider.addEventListener('input', (e) => setLpfFreq(e.target.value));
+                lpfFreqInput.addEventListener('change', (e) => setLpfFreq(e.target.value));
+
+                // Editable LPF Q Multiplier (Slider + Number Input)
+                const lpfQSlider = document.getElementById('lpfQSlider');
+                const lpfQInput = document.getElementById('lpfQInput');
+                const setLpfQ = (rawVal) => {
+                    const clamped = Math.min(4.0, Math.max(0.5, Number(rawVal) || 1.0));
+                    this.lpfQScale = clamped;
+                    lpfQSlider.value = clamped.toFixed(2);
+                    lpfQInput.value = clamped.toFixed(2);
+                    this.updateLPFParameters();
+                };
+                lpfQSlider.addEventListener('input', (e) => setLpfQ(e.target.value));
+                lpfQInput.addEventListener('change', (e) => setLpfQ(e.target.value));
+
+                // Toggle 3: iTunes-Style Sound Enhancer
+                document.getElementById('toggleEnhancer').addEventListener('click', () => {
+                    this.initAudioGraph();
+                    this.enhancerEnabled = !this.enhancerEnabled;
+                    this.updateToggleUI('toggleEnhancer', 'cardEnhancer', 'statusEnhancer', this.enhancerEnabled, 'blue');
+                    this.updateRoutingStates();
+                });
+
+                // Sound Enhancer Amount Slider
+                document.getElementById('enhancerSlider').addEventListener('input', (e) => {
+                    const pct = parseInt(e.target.value, 10);
+                    this.enhancerAmount = pct / 100;
+                    document.getElementById('enhancerAmountLabel').textContent = `${pct}%`;
+                    this.updateEnhancerParameters();
+                });
             }
-        });
 
-        clearPlaylistBtn.addEventListener('click', () => {
-            state.playlist.forEach(t => {
-                if (t.url && !t.isSynth) URL.revokeObjectURL(t.url);
-            });
-            state.playlist = [];
-            state.currentIndex = -1;
-            stopAllPlayback();
-            trackTitle.textContent = 'No Track Loaded';
-            trackMeta.textContent = '48.0 kHz • Stereo • 32-Bit Float DSP';
-            currentTimeEl.textContent = '0:00';
-            totalTimeEl.textContent = '/ 0:00';
-            seekBar.value = 0;
-            seekBar.disabled = true;
-            updateTransportUI();
-            renderPlaylist();
-        });
+            /**
+             * Updates visual switch states and active card glow
+             */
+            updateToggleUI(btnId, cardId, statusId, isActive, colorTheme) {
+                const btn = document.getElementById(btnId);
+                const knob = btn.querySelector('span');
+                const card = document.getElementById(cardId);
+                const status = document.getElementById(statusId);
+                const dict = TRANSLATIONS[this.currentLang];
 
-        // Transport Buttons
-        playPauseBtn.addEventListener('click', togglePlayPause);
-        prevBtn.addEventListener('click', () => {
-            if (state.playlist.length === 0) return;
-            const prevIdx = (state.currentIndex - 1 + state.playlist.length) % state.playlist.length;
-            loadAndPlayTrack(prevIdx);
-        });
-        nextBtn.addEventListener('click', () => {
-            if (state.playlist.length === 0) return;
-            const nextIdx = (state.currentIndex + 1) % state.playlist.length;
-            loadAndPlayTrack(nextIdx);
-        });
+                const themeMap = {
+                    amber: { bg: 'bg-amber-500', border: 'border-amber-500/60', text: 'text-amber-400' },
+                    cyan: { bg: 'bg-cyan-500', border: 'border-cyan-500/60', text: 'text-cyan-400' },
+                    blue: { bg: 'bg-blue-500', border: 'border-blue-500/60', text: 'text-blue-400' }
+                };
+                const theme = themeMap[colorTheme];
 
-        shuffleBtn.addEventListener('click', () => {
-            state.isShuffle = !state.isShuffle;
-            shuffleBtn.classList.toggle('text-sky-400', state.isShuffle);
-            shuffleBtn.classList.toggle('bg-sky-500/15', state.isShuffle);
-            shuffleBtn.classList.toggle('text-slate-400', !state.isShuffle);
-            showToast(`Shuffle: ${state.isShuffle ? 'ON' : 'OFF'}`);
-        });
+                btn.setAttribute('aria-checked', isActive);
 
-        repeatBtn.addEventListener('click', () => {
-            const modes = ['all', 'one', 'none'];
-            state.repeatMode = modes[(modes.indexOf(state.repeatMode) + 1) % modes.length];
-            if (state.repeatMode === 'all') {
-                repeatBtn.className = 'p-2.5 rounded-lg text-sky-400 bg-sky-500/15 transition';
-                repeatBtn.innerHTML = '<i class="fa-solid fa-repeat text-sm"></i>';
-                showToast('Repeat: All Tracks');
-            } else if (state.repeatMode === 'one') {
-                repeatBtn.className = 'p-2.5 rounded-lg text-amber-400 bg-amber-500/15 transition';
-                repeatBtn.innerHTML = '<i class="fa-solid fa-repeat text-sm"></i><span class="text-[9px] font-bold ml-0.5">1</span>';
-                showToast('Repeat: Current Track');
-            } else {
-                repeatBtn.className = 'p-2.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition';
-                repeatBtn.innerHTML = '<i class="fa-solid fa-repeat text-sm"></i>';
-                showToast('Repeat: Off');
-            }
-        });
-
-        // HTML5 Audio Progress & Seeking
-        audioEl.addEventListener('timeupdate', () => {
-            if (state.isSeeking || !isFinite(audioEl.duration)) return;
-            currentTimeEl.textContent = formatTime(audioEl.currentTime);
-            totalTimeEl.textContent = `/ ${formatTime(audioEl.duration)}`;
-            seekBar.value = (audioEl.currentTime / audioEl.duration) * 100;
-        });
-        audioEl.addEventListener('ended', handleTrackEnded);
-
-        seekBar.addEventListener('input', () => {
-            state.isSeeking = true;
-            const track = state.playlist[state.currentIndex];
-            if (!track) return;
-            const dur = track.isSynth ? state.synthDuration : audioEl.duration;
-            if (isFinite(dur)) {
-                currentTimeEl.textContent = formatTime((seekBar.value / 100) * dur);
-            }
-        });
-
-        seekBar.addEventListener('change', () => {
-            const track = state.playlist[state.currentIndex];
-            if (!track) {
-                state.isSeeking = false;
-                return;
-            }
-            if (track.isSynth) {
-                const newOffset = (seekBar.value / 100) * state.synthDuration;
-                state.synthPauseOffset = newOffset;
-                if (state.synthPlaying && audioCtx) {
-                    state.synthStartTime = audioCtx.currentTime - newOffset;
+                if (isActive) {
+                    btn.classList.remove('bg-studio-900');
+                    btn.classList.add(theme.bg);
+                    knob.classList.remove('translate-x-0', 'bg-slate-400');
+                    knob.classList.add('translate-x-5', 'bg-white');
+                    card.classList.remove('border-studio-600');
+                    card.classList.add(theme.border, 'bg-studio-700/90');
+                    status.textContent = dict.statusActive;
+                    status.className = `font-bold ${theme.text}`;
+                } else {
+                    btn.classList.remove(theme.bg);
+                    btn.classList.add('bg-studio-900');
+                    knob.classList.remove('translate-x-5', 'bg-white');
+                    knob.classList.add('translate-x-0', 'bg-slate-400');
+                    card.classList.remove(theme.border, 'bg-studio-700/90');
+                    card.classList.add('border-studio-600');
+                    status.textContent = dict.statusBypassed;
+                    status.className = 'text-slate-500';
                 }
-            } else if (isFinite(audioEl.duration)) {
-                audioEl.currentTime = (seekBar.value / 100) * audioEl.duration;
-            }
-            state.isSeeking = false;
-        });
-
-        // Master Volume & Mute
-        volumeSlider.addEventListener('input', () => {
-            state.volume = parseFloat(volumeSlider.value);
-            state.isMuted = state.volume === 0;
-            volumeLabel.textContent = `${Math.round(state.volume * 100)}%`;
-            updateVolumeIcon();
-            if (masterGain && audioCtx) {
-                masterGain.gain.setTargetAtTime(state.volume, audioCtx.currentTime, 0.015);
-            }
-        });
-
-        muteBtn.addEventListener('click', () => {
-            state.isMuted = !state.isMuted;
-            const targetVol = state.isMuted ? 0 : (state.volume > 0 ? state.volume : 0.75);
-            if (!state.isMuted && state.volume === 0) {
-                state.volume = 0.75;
-                volumeSlider.value = 0.75;
-            }
-            volumeLabel.textContent = `${Math.round(targetVol * 100)}%`;
-            updateVolumeIcon();
-            if (masterGain && audioCtx) {
-                masterGain.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.015);
-            }
-        });
-
-        function updateVolumeIcon() {
-            if (state.isMuted || state.volume === 0) {
-                volumeIcon.className = 'fa-solid fa-volume-xmark text-rose-400 text-sm';
-            } else if (state.volume < 0.5) {
-                volumeIcon.className = 'fa-solid fa-volume-low text-slate-300 text-sm';
-            } else {
-                volumeIcon.className = 'fa-solid fa-volume-high text-slate-300 text-sm';
-            }
-        }
-
-        // iTunes Sound Enhancer Controls
-        enhancerToggle.addEventListener('change', () => {
-            state.enhancerEnabled = enhancerToggle.checked;
-            updateSoundEnhancerDSP();
-        });
-
-        enhancerSlider.addEventListener('input', () => {
-            state.enhancerAmount = parseInt(enhancerSlider.value, 10);
-            // Sync manual sliders with current Auto values so switching to Manual feels seamless
-            const amt = state.enhancerAmount / 100;
-            state.manualWidthPct = Math.round((1.0 + amt * 1.05) * 100);
-            state.manualBassDb = parseFloat((amt * 4.8).toFixed(1));
-            state.manualTrebleDb = parseFloat((amt * 5.8).toFixed(1));
-            manualWidthSlider.value = state.manualWidthPct;
-            manualBassSlider.value = state.manualBassDb;
-            manualTrebleSlider.value = state.manualTrebleDb;
-            updateSoundEnhancerDSP();
-        });
-
-        manualModeToggle.addEventListener('change', () => {
-            state.manualMode = manualModeToggle.checked;
-            updateSoundEnhancerDSP();
-        });
-
-        // 3 Independent Sub-Module Enable Checkboxes
-        enableWidthCheckbox.addEventListener('change', () => {
-            state.widthEnabled = enableWidthCheckbox.checked;
-            updateSoundEnhancerDSP();
-        });
-        enableBassCheckbox.addEventListener('change', () => {
-            state.bassEnabled = enableBassCheckbox.checked;
-            updateSoundEnhancerDSP();
-        });
-        enableTrebleCheckbox.addEventListener('change', () => {
-            state.trebleEnabled = enableTrebleCheckbox.checked;
-            updateSoundEnhancerDSP();
-        });
-
-        // 3 Manual Fine-Tuning Sliders
-        manualWidthSlider.addEventListener('input', () => {
-            state.manualWidthPct = parseInt(manualWidthSlider.value, 10);
-            updateSoundEnhancerDSP();
-        });
-        manualBassSlider.addEventListener('input', () => {
-            state.manualBassDb = parseFloat(manualBassSlider.value);
-            updateSoundEnhancerDSP();
-        });
-        manualTrebleSlider.addEventListener('input', () => {
-            state.manualTrebleDb = parseFloat(manualTrebleSlider.value);
-            updateSoundEnhancerDSP();
-        });
-
-        // Precision High-Pass (70 Hz) & Low-Pass (12.0 kHz) Filter Checkboxes & Hard Cutoff Toggle
-        hpfCheckbox.addEventListener('change', () => {
-            state.hpfEnabled = hpfCheckbox.checked;
-            updateFilterRouting();
-        });
-
-        lpfCheckbox.addEventListener('change', () => {
-            state.lpfEnabled = lpfCheckbox.checked;
-            updateFilterRouting();
-        });
-
-        hardCutoffToggle.addEventListener('change', () => {
-            state.hardCutoff = hardCutoffToggle.checked;
-            updateFilterRouting();
-            showToast(state.hardCutoff
-                ? 'Hard Cutoff ON: 48 dB/oct 8th-Order Brick-Wall Slope'
-                : 'Hard Cutoff OFF: Smooth 24 dB/oct Linkwitz-Riley Slope');
-        });
-
-        // --- Real-Time Canvas Visualizer (Logarithmic Spectrum + Stereo Vectorscope) ---
-        function resizeVisualizerCanvas() {
-            const rect = canvas.parentElement.getBoundingClientRect();
-            const dpr = window.devicePixelRatio || 1;
-            canvas.width = rect.width * dpr;
-            canvas.height = rect.height * dpr;
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-
-        window.addEventListener('resize', resizeVisualizerCanvas);
-
-        function drawVisualizer() {
-            requestAnimationFrame(drawVisualizer);
-
-            const dpr = window.devicePixelRatio || 1;
-            const width = canvas.width / dpr;
-            const height = canvas.height / dpr;
-
-            ctx.clearRect(0, 0, width, height);
-
-            // Subtle Grid Lines
-            ctx.strokeStyle = 'rgba(51, 65, 85, 0.25)';
-            ctx.lineWidth = 1;
-            for (let y = 24; y < height - 16; y += 28) {
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(width, y);
-                ctx.stroke();
             }
 
-            // Calculate logarithmic X positions for 70 Hz and 12,000 Hz markers (20 Hz to 20 kHz scale)
-            const minHz = 20;
-            const maxHz = 20000;
-            const freqToX = (hz) => {
-                const norm = Math.log10(hz / minHz) / Math.log10(maxHz / minHz);
-                return Math.max(0, Math.min(width, norm * width));
-            };
+            enableTransportControls(enabled) {
+                document.getElementById('playPauseBtn').disabled = !enabled;
+                document.getElementById('stopBtn').disabled = !enabled;
+                const hasPlaylist = this.playlist.length > 0;
+                document.getElementById('prevBtn').disabled = !hasPlaylist;
+                document.getElementById('nextBtn').disabled = !hasPlaylist;
+            }
 
-            const x70 = freqToX(70);
-            const x12k = freqToX(12000);
+            updatePlayPauseIcons(isPlaying) {
+                document.getElementById('playIcon').classList.toggle('hidden', isPlaying);
+                document.getElementById('pauseIcon').classList.toggle('hidden', !isPlaying);
+            }
 
-            if (!analyserMain || !audioCtx) {
-                // Draw cutoff lines even when idle if toggled on
-                const cutFill = state.hardCutoff ? 'rgba(244, 63, 94, 0.14)' : 'rgba(245, 158, 11, 0.12)';
-                const cutStroke = state.hardCutoff ? 'rgba(244, 63, 94, 0.9)' : 'rgba(245, 158, 11, 0.85)';
-                if (state.hpfEnabled) {
-                    ctx.fillStyle = cutFill;
-                    ctx.fillRect(0, 0, x70, height);
-                    ctx.strokeStyle = cutStroke;
-                    ctx.setLineDash(state.hardCutoff ? [] : [4, 3]);
+            formatTime(sec) {
+                if (!isFinite(sec)) return '0:00';
+                const m = Math.floor(sec / 60);
+                const s = Math.floor(sec % 60);
+                return `${m}:${s < 10 ? '0' : ''}${s}`;
+            }
+
+            resizeCanvas() {
+                const rect = this.canvas.parentElement.getBoundingClientRect();
+                this.canvas.width = rect.width * window.devicePixelRatio;
+                this.canvas.height = rect.height * window.devicePixelRatio;
+            }
+
+            /**
+             * Draws a logarithmic real-time FFT spectrum analyzer with visual cutoff markers
+             * at 70Hz and 10kHz so you can visually see the brick-wall slopes in action.
+             */
+            startVisualizerLoop() {
+                const render = () => {
+                    requestAnimationFrame(render);
+
+                    const w = this.canvas.width;
+                    const h = this.canvas.height;
+                    const ctx = this.canvasCtx;
+
+                    ctx.clearRect(0, 0, w, h);
+
+                    // Draw subtle grid lines
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+                    ctx.lineWidth = 1;
+                    for (let i = 1; i < 4; i++) {
+                        const y = (h / 4) * i;
+                        ctx.beginPath();
+                        ctx.moveTo(0, y);
+                        ctx.lineTo(w, y);
+                        ctx.stroke();
+                    }
+
+                    // Helper: Map frequency (20Hz - 20kHz) to logarithmic X coordinate
+                    const minLog = Math.log10(20);
+                    const maxLog = Math.log10(20000);
+                    const freqToX = (freq) => ((Math.log10(freq) - minLog) / (maxLog - minLog)) * w;
+
+                    // Draw Dynamic HPF Brick-Wall Marker
+                    const x70 = freqToX(this.hpfFreq);
+                    ctx.strokeStyle = this.hpf70Enabled ? 'rgba(245, 158, 11, 0.7)' : 'rgba(245, 158, 11, 0.2)';
+                    ctx.setLineDash([4, 4]);
                     ctx.beginPath();
                     ctx.moveTo(x70, 0);
-                    ctx.lineTo(x70, height);
+                    ctx.lineTo(x70, h);
                     ctx.stroke();
-                    ctx.setLineDash([]);
-                }
-                if (state.lpfEnabled) {
-                    ctx.fillStyle = cutFill;
-                    ctx.fillRect(x12k, 0, width - x12k, height);
-                    ctx.strokeStyle = cutStroke;
-                    ctx.setLineDash(state.hardCutoff ? [] : [4, 3]);
+
+                    // Draw Dynamic LPF Brick-Wall Marker
+                    const x10k = freqToX(this.lpfFreq);
+                    ctx.strokeStyle = this.lpf10kEnabled ? 'rgba(6, 182, 212, 0.8)' : 'rgba(6, 182, 212, 0.2)';
                     ctx.beginPath();
-                    ctx.moveTo(x12k, 0);
-                    ctx.lineTo(x12k, height);
+                    ctx.moveTo(x10k, 0);
+                    ctx.lineTo(x10k, h);
                     ctx.stroke();
                     ctx.setLineDash([]);
-                }
 
-                // Idle flat baseline
-                ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-                ctx.beginPath();
-                ctx.moveTo(0, height - 18);
-                ctx.lineTo(width, height - 18);
-                ctx.stroke();
-                return;
-            }
+                    if (!this.analyser) return;
 
-            // 1. Draw Logarithmic Frequency Spectrum Bars (Interpolated across FFT bins from 20 Hz to 20 kHz)
-            const bufferLength = analyserMain.frequencyBinCount;
-            const freqData = new Uint8Array(bufferLength);
-            analyserMain.getByteFrequencyData(freqData);
+                    const bufferLength = this.analyser.frequencyBinCount;
+                    const dataArray = new Uint8Array(bufferLength);
+                    this.analyser.getByteFrequencyData(dataArray);
 
-            const nyquist = audioCtx.sampleRate / 2;
-            const barCount = 84;
+                    const sampleRate = this.ctx.sampleRate;
+                    const nyquist = sampleRate / 2;
 
-            for (let i = 0; i < barCount; i++) {
-                const fLow = minHz * Math.pow(maxHz / minHz, i / barCount);
-                const fHigh = minHz * Math.pow(maxHz / minHz, (i + 1) / barCount);
-                const fCenter = Math.sqrt(fLow * fHigh);
+                    // Gradient fill for spectrum
+                    const grad = ctx.createLinearGradient(0, 0, w, 0);
+                    grad.addColorStop(0, '#f59e0b');
+                    grad.addColorStop(0.5, '#3b82f6');
+                    grad.addColorStop(1, '#06b6d4');
 
-                const exactBin = (fCenter / nyquist) * bufferLength;
-                const binLow = Math.max(0, Math.floor((fLow / nyquist) * bufferLength));
-                const binHigh = Math.min(bufferLength - 1, Math.floor((fHigh / nyquist) * bufferLength));
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.moveTo(0, h);
 
-                let value = 0;
-                if (binHigh > binLow) {
-                    let sum = 0;
-                    let count = 0;
-                    for (let b = binLow; b <= binHigh; b++) {
-                        sum += freqData[b];
-                        count++;
+                    const slices = 180;
+                    for (let i = 0; i <= slices; i++) {
+                        const logFreq = minLog + (i / slices) * (maxLog - minLog);
+                        const freq = Math.pow(10, logFreq);
+                        const binIndex = Math.min(bufferLength - 1, Math.round((freq / nyquist) * bufferLength));
+                        const value = dataArray[binIndex] / 255.0;
+                        const x = (i / slices) * w;
+                        const y = h - (value * (h * 0.88));
+                        ctx.lineTo(x, y);
                     }
-                    value = count > 0 ? sum / count : 0;
-                } else {
-                    // Linear interpolation between adjacent FFT bins for accurate low-frequency resolution
-                    const b0 = Math.max(0, Math.min(bufferLength - 1, Math.floor(exactBin)));
-                    const b1 = Math.max(0, Math.min(bufferLength - 1, b0 + 1));
-                    const frac = exactBin - b0;
-                    value = freqData[b0] * (1 - frac) + freqData[b1] * frac;
-                }
 
-                const barHeight = (value / 255) * (height - 20);
-                const x = (i / barCount) * width;
-                const barW = Math.max(2, (width / barCount) - 1.5);
+                    ctx.lineTo(w, h);
+                    ctx.closePath();
+                    ctx.globalAlpha = 0.28;
+                    ctx.fill();
 
-                // Dim bars slightly inside attenuated cutoff regions for visual clarity
-                const inCutZone = (state.hpfEnabled && fCenter < 70) || (state.lpfEnabled && fCenter > 12000);
+                    ctx.globalAlpha = 0.95;
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = 2 * window.devicePixelRatio;
+                    ctx.stroke();
+                    ctx.globalAlpha = 1.0;
+                };
 
-                // Color gradient based on Sound Enhancer state
-                const grad = ctx.createLinearGradient(0, height - barHeight - 14, 0, height - 14);
-                if (inCutZone) {
-                    if (state.hardCutoff) {
-                        grad.addColorStop(0, 'rgba(244, 63, 94, 0.65)');
-                        grad.addColorStop(1, 'rgba(136, 19, 55, 0.15)');
-                    } else {
-                        grad.addColorStop(0, 'rgba(245, 158, 11, 0.55)');
-                        grad.addColorStop(1, 'rgba(120, 53, 15, 0.15)');
-                    }
-                } else if (state.enhancerEnabled && state.enhancerAmount > 0) {
-                    grad.addColorStop(0, '#38bdf8');
-                    grad.addColorStop(0.6, '#3b82f6');
-                    grad.addColorStop(1, 'rgba(30, 58, 138, 0.3)');
-                } else {
-                    grad.addColorStop(0, '#34d399');
-                    grad.addColorStop(1, 'rgba(6, 95, 70, 0.3)');
-                }
-
-                ctx.fillStyle = grad;
-                ctx.beginPath();
-                ctx.roundRect(x, height - barHeight - 14, barW, barHeight, [2, 2, 0, 0]);
-                ctx.fill();
+                render();
             }
-
-            // 2. Draw Foreground Cutoff Marker Overlays when 70 Hz HPF or 12.0 kHz LPF are checked
-            const activeCutFill = state.hardCutoff ? 'rgba(244, 63, 94, 0.12)' : 'rgba(245, 158, 11, 0.10)';
-            const activeCutStroke = state.hardCutoff ? 'rgba(251, 113, 133, 0.95)' : 'rgba(251, 191, 36, 0.9)';
-            const activeCutText = state.hardCutoff ? '#fb7185' : '#fbbf24';
-
-            if (state.hpfEnabled) {
-                ctx.fillStyle = activeCutFill;
-                ctx.fillRect(0, 0, x70, height);
-                ctx.strokeStyle = activeCutStroke;
-                ctx.lineWidth = state.hardCutoff ? 2 : 1.5;
-                ctx.setLineDash(state.hardCutoff ? [] : [4, 3]);
-                ctx.beginPath();
-                ctx.moveTo(x70, 0);
-                ctx.lineTo(x70, height - 14);
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                ctx.fillStyle = activeCutText;
-                ctx.font = '600 9px "JetBrains Mono", monospace';
-                ctx.fillText(state.hardCutoff ? 'HARD HPF 70Hz' : 'HPF 70Hz', x70 + 4, 12);
-            }
-
-            if (state.lpfEnabled) {
-                ctx.fillStyle = activeCutFill;
-                ctx.fillRect(x12k, 0, width - x12k, height);
-                ctx.strokeStyle = activeCutStroke;
-                ctx.lineWidth = state.hardCutoff ? 2 : 1.5;
-                ctx.setLineDash(state.hardCutoff ? [] : [4, 3]);
-                ctx.beginPath();
-                ctx.moveTo(x12k, 0);
-                ctx.lineTo(x12k, height - 14);
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                ctx.fillStyle = activeCutText;
-                ctx.font = '600 9px "JetBrains Mono", monospace';
-                ctx.fillText(state.hardCutoff ? 'HARD LPF 12k' : 'LPF 12k', Math.max(4, x12k - (state.hardCutoff ? 66 : 42)), 12);
-            }
-
-            // 3. Draw Mini Stereo Goniometer / Phase Scope in Top-Right Corner
-            const scopeSize = 48;
-            const cx = width - scopeSize / 2 - 10;
-            const cy = scopeSize / 2 + 8;
-
-            ctx.fillStyle = 'rgba(10, 12, 16, 0.78)';
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.arc(cx, cy, scopeSize / 2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-
-            const timeLen = analyserL.fftSize;
-            const dataL = new Float32Array(timeLen);
-            const dataR = new Float32Array(timeLen);
-            analyserL.getFloatTimeDomainData(dataL);
-            analyserR.getFloatTimeDomainData(dataR);
-
-            ctx.strokeStyle = state.enhancerEnabled ? 'rgba(56, 189, 248, 0.85)' : 'rgba(52, 211, 153, 0.85)';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            for (let i = 0; i < timeLen; i += 4) {
-                const l = dataL[i];
-                const r = dataR[i];
-                // Rotate 45 degrees: X = Side (L - R), Y = Mid (L + R)
-                const side = (l - r) * 0.707;
-                const mid = (l + r) * 0.707;
-                const px = cx + side * (scopeSize * 0.65);
-                const py = cy - mid * (scopeSize * 0.65);
-                if (i === 0) ctx.moveTo(px, py);
-                else ctx.lineTo(px, py);
-            }
-            ctx.stroke();
         }
 
-        // Start Visualizer Loop on Window Load
-        window.onload = function () {
-            resizeVisualizerCanvas();
-            updateFilterRouting();
-            updateSoundEnhancerDSP();
-            drawVisualizer();
-        };
+        // Boot DSP Engine on load
+        window.addEventListener('DOMContentLoaded', () => {
+            window.sonicWall = new SonicWallEngine();
+        });
     </script>
 </body>
 </html>
