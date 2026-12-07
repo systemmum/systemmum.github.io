@@ -1220,18 +1220,31 @@
                 try {
                     const track = this.playlist[this.currentTrackIndex];
 
-                    // Step 1: Decode source audio
-                    await this.updateTranscodeUI(10, dict.transcodeStep1, 'PCM Decode');
-                    const arrayBuf = await track.file.arrayBuffer();
-                    const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
-                    const decoded = await tempCtx.decodeAudioData(arrayBuf);
+                    // Step 1: Decode source audio file to raw float PCM
+                    await this.updateTranscodeUI(10, dict.transcodeStep1, track.name);
+                    const arrayBuffer = await track.file.arrayBuffer();
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    const tempCtx = new AudioCtx();
+                    const decoded = await tempCtx.decodeAudioData(arrayBuffer);
                     await tempCtx.close();
 
-                    // Step 2: Offline 192kHz DSP Render
+                    // Step 2: Offline 192kHz DSP Render with Pre (-6dB) & Post (-3dB) Normalization
                     await this.updateTranscodeUI(30, dict.transcodeStep2, `${decoded.duration.toFixed(1)}s @ 192kHz`);
                     const targetSampleRate = 192000;
                     const numChannels = 2;
                     const totalFrames = Math.ceil(decoded.duration * targetSampleRate);
+
+                    // Measure source peak and calculate gain to normalize to -6 dBFS (10^(-6/20) ≈ 0.50118723)
+                    let prePeak = 0;
+                    for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+                        const chData = decoded.getChannelData(ch);
+                        for (let i = 0; i < chData.length; i++) {
+                            const absVal = Math.abs(chData[i]);
+                            if (absVal > prePeak) prePeak = absVal;
+                        }
+                    }
+                    const targetPreLinear = Math.pow(10, -6 / 20); // -6 dBFS
+                    const preNormGain = prePeak > 1e-9 ? (targetPreLinear / prePeak) : 1.0;
 
                     const offlineCtx = new OfflineAudioContext(numChannels, totalFrames, targetSampleRate);
                     const source = offlineCtx.createBufferSource();
@@ -1239,7 +1252,11 @@
                     const stereoSourceBuf = offlineCtx.createBuffer(numChannels, decoded.length, decoded.sampleRate);
                     for (let ch = 0; ch < numChannels; ch++) {
                         const srcData = decoded.getChannelData(Math.min(ch, decoded.numberOfChannels - 1));
-                        stereoSourceBuf.copyToChannel(srcData, ch);
+                        const normalizedData = new Float32Array(srcData.length);
+                        for (let i = 0; i < srcData.length; i++) {
+                            normalizedData[i] = srcData[i] * preNormGain;
+                        }
+                        stereoSourceBuf.copyToChannel(normalizedData, ch);
                     }
                     source.buffer = stereoSourceBuf;
 
@@ -1323,23 +1340,30 @@
                         currentNode = air;
                     }
 
-                    // Safety Limiter & Master Output Gain
-                    const limiter = offlineCtx.createDynamicsCompressor();
-                    limiter.threshold.value = -1.0;
-                    limiter.knee.value = 6.0;
-                    limiter.ratio.value = 12.0;
-                    limiter.attack.value = 0.003;
-                    limiter.release.value = 0.1;
-
-                    const outGain = offlineCtx.createGain();
-                    outGain.gain.value = parseFloat(document.getElementById('volumeSlider').value);
-
-                    currentNode.connect(limiter);
-                    limiter.connect(outGain);
-                    outGain.connect(offlineCtx.destination);
+                    // Connect directly to offline destination without limiter/volume clipping;
+                    // final headroom is controlled cleanly by -3 dBFS post-normalization below.
+                    currentNode.connect(offlineCtx.destination);
 
                     source.start(0);
                     const renderedBuffer = await offlineCtx.startRendering();
+
+                    // Post-effect normalization to -3 dBFS (10^(-3/20) ≈ 0.70794578)
+                    let postPeak = 0;
+                    for (let ch = 0; ch < numChannels; ch++) {
+                        const chData = renderedBuffer.getChannelData(ch);
+                        for (let i = 0; i < chData.length; i++) {
+                            const absVal = Math.abs(chData[i]);
+                            if (absVal > postPeak) postPeak = absVal;
+                        }
+                    }
+                    const targetPostLinear = Math.pow(10, -3 / 20); // -3 dBFS
+                    const postNormGain = postPeak > 1e-9 ? (targetPostLinear / postPeak) : 1.0;
+                    for (let ch = 0; ch < numChannels; ch++) {
+                        const chData = renderedBuffer.getChannelData(ch);
+                        for (let i = 0; i < chData.length; i++) {
+                            chData[i] *= postNormGain;
+                        }
+                    }
 
                     // Step 3: Encode 24-Bit / 192kHz Lossless FLAC using Rillke/flac.js (official libflac WASM)
                     await this.updateTranscodeUI(55, dict.transcodeStep3, '0.0 MB');
