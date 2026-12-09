@@ -1,0 +1,1848 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>極速環球駕駛：第一身車廂大冒險</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090d16;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .retro-num {
+      font-family: 'Press Start 2P', 'Noto Sans TC', monospace;
+    }
+    @keyframes pulseSide {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.06); opacity: 0.45; }
+    }
+    .touch-hint-anim {
+      animation: pulseSide 1.1s infinite ease-in-out;
+    }
+    /* 手機直向提示遮罩 */
+    #portrait-warning {
+      display: none;
+    }
+    @media screen and (orientation: portrait) and (max-width: 768px) {
+      #portrait-warning {
+        display: flex;
+      }
+    }
+  </style>
+</head>
+<body class="relative text-white">
+
+  <!-- 手機直向提示畫面 -->
+  <div id="portrait-warning" class="fixed inset-0 z-50 bg-slate-950/95 flex-col items-center justify-center p-6 text-center">
+    <div class="w-20 h-20 mb-5 rounded-2xl bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center animate-bounce">
+      <svg class="w-12 h-12 text-amber-400 rotate-90" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <rect x="6" y="2" width="12" height="20" rx="2" ry="2"></rect>
+        <line x1="12" y1="18" x2="12.01" y2="18"></line>
+      </svg>
+    </div>
+    <h2 class="text-2xl font-black text-amber-400 mb-2">請將手機打橫遊玩</h2>
+    <p class="text-slate-300 text-sm max-w-xs">橫向全螢幕駕駛視野更開揚，左右輕觸螢幕切線更順手！</p>
+  </div>
+
+  <!-- 遊戲主畫布 -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 頂部 HUD 狀態列 -->
+  <div id="hud" class="hidden fixed top-0 left-0 right-0 z-20 pointer-events-none px-3 py-2 sm:px-5 sm:py-3 flex items-start justify-between gap-2">
+    <!-- 左上：生命值 (3次撞擊機會) + 地區/天氣標籤 -->
+    <div class="flex flex-col gap-1.5">
+      <div class="flex items-center gap-1.5 bg-slate-900/80 backdrop-blur-md border border-white/15 px-3 py-1.5 rounded-xl shadow-lg">
+        <span class="text-xs font-bold text-slate-300 mr-1">車身耐久</span>
+        <div id="hearts-container" class="flex items-center gap-1"></div>
+      </div>
+      <div class="flex items-center gap-1.5 bg-slate-900/75 backdrop-blur-md border border-white/10 px-3 py-1 rounded-xl text-xs font-bold">
+        <span id="region-badge" class="text-amber-300">🇭🇰 香港維港</span>
+        <span class="text-slate-500">|</span>
+        <span id="weather-badge" class="text-sky-300">☀️ 晴朗日頭</span>
+      </div>
+    </div>
+
+    <!-- 中上：速度與車道數提示 -->
+    <div class="hidden sm:flex flex-col items-center bg-slate-900/75 backdrop-blur-md border border-white/15 px-4 py-1.5 rounded-xl">
+      <div class="text-[11px] text-slate-400 font-bold">時速 / 行車線</div>
+      <div class="flex items-baseline gap-2">
+        <span id="speed-display" class="retro-num text-sm text-emerald-400">75 KM/H</span>
+        <span id="lanes-display" class="text-xs font-bold text-amber-300 bg-amber-500/20 px-2 py-0.5 rounded-md">3 線行車</span>
+      </div>
+    </div>
+
+    <!-- 右上：分數 + 距離 + 靜音按鈕 -->
+    <div class="flex items-start gap-2">
+      <div class="bg-slate-900/80 backdrop-blur-md border border-white/15 px-3 py-1.5 rounded-xl text-right shadow-lg">
+        <div class="text-[10px] text-slate-400 font-bold tracking-wider">積分 SCORE</div>
+        <div id="score-display" class="retro-num text-sm sm:text-base text-amber-400">0</div>
+        <div id="dist-display" class="text-[11px] text-slate-300 font-bold mt-0.5">0.00 km</div>
+      </div>
+      <button type="button" id="mute-btn" onclick="window.toggleAudioMute(event)" class="pointer-events-auto bg-slate-900/85 hover:bg-slate-800 active:scale-95 border border-white/20 p-2.5 rounded-xl shadow-lg transition" title="開關音效">
+        <span id="mute-icon" class="text-lg leading-none">🔊</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 開局操作提示層 (頭幾秒顯示，不設實體按鈕，純提示觸控左右螢幕) -->
+  <div id="touch-tutorial" class="hidden fixed inset-0 z-10 pointer-events-none flex transition-opacity duration-300">
+    <div class="w-1/2 h-full border-r-2 border-dashed border-white/25 bg-gradient-to-r from-cyan-500/15 to-transparent flex items-center justify-start pl-5 sm:pl-12">
+      <div class="touch-hint-anim bg-slate-950/85 border-2 border-cyan-400/80 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3">
+        <span class="text-2xl sm:text-3xl text-cyan-300 font-black">◀</span>
+        <div>
+          <div class="text-sm sm:text-base font-black text-white">輕觸左邊切線</div>
+          <div class="text-xs text-cyan-300">向左切一格行車線</div>
+        </div>
+      </div>
+    </div>
+    <div class="w-1/2 h-full bg-gradient-to-l from-amber-500/15 to-transparent flex items-center justify-end pr-5 sm:pr-12">
+      <div class="touch-hint-anim bg-slate-950/85 border-2 border-amber-400/80 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-right">
+        <div>
+          <div class="text-sm sm:text-base font-black text-white">輕觸右邊切線</div>
+          <div class="text-xs text-amber-300">向右切一格行車線</div>
+        </div>
+        <span class="text-2xl sm:text-3xl text-amber-300 font-black">▶</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 車輛選擇主畫面 -->
+  <div id="menu-screen" class="fixed inset-0 z-30 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto">
+    <div class="max-w-4xl w-full flex flex-col items-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold mb-2">
+        <span>🏁 8-BIT 街機第一身駕駛</span>
+        <span>•</span>
+        <span>香港 ➔ 美國 ➔ 歐洲意大利</span>
+      </div>
+      <h1 class="text-2xl sm:text-4xl font-black text-center tracking-tight bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 bg-clip-text text-transparent mb-1">
+        極速環球駕駛：第一身車廂
+      </h1>
+      <p class="text-slate-300 text-xs sm:text-sm text-center mb-4 sm:mb-6">
+        揀選你嘅座駕！開波後直接<span class="text-cyan-300 font-bold">輕觸螢幕左邊或右邊</span>切換行車線，避開前車！
+      </p>
+
+      <!-- 三款車輛選擇卡片 -->
+      <div class="grid grid-cols-3 gap-2.5 sm:gap-5 w-full mb-5">
+        <!-- 1. 金色香港富豪奧林比安雙層巴士 -->
+        <button type="button" data-vehicle="bus" onclick="window.selectVehicle('bus')" class="vehicle-card group relative bg-gradient-to-b from-amber-900/50 to-slate-900/90 border-2 border-amber-400 rounded-2xl p-3 sm:p-4 text-left transition-all hover:scale-[1.02] active:scale-95 shadow-xl ring-2 ring-amber-400/40 cursor-pointer">
+          <div class="absolute top-2 right-2 text-[10px] font-black bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">經典港味</div>
+          <div class="w-full h-16 sm:h-24 rounded-xl bg-slate-800/80 mb-2.5 flex items-center justify-center overflow-hidden border border-white/10 pointer-events-none">
+            <svg viewBox="0 0 120 70" class="w-24 sm:w-32 h-auto">
+              <rect x="18" y="8" width="84" height="54" rx="8" fill="#d4af37" stroke="#fef08a" stroke-width="2"/>
+              <rect x="18" y="29" width="84" height="5" fill="#b91c1c"/>
+              <rect x="24" y="13" width="72" height="13" rx="3" fill="#1e293b"/>
+              <rect x="24" y="37" width="46" height="16" rx="3" fill="#1e293b"/>
+              <rect x="76" y="37" width="20" height="22" rx="2" fill="#334155"/>
+              <circle cx="34" cy="62" r="6" fill="#0f172a" stroke="#94a3b8" stroke-width="2"/>
+              <circle cx="86" cy="62" r="6" fill="#0f172a" stroke="#94a3b8" stroke-width="2"/>
+              <rect x="38" y="31" width="44" height="4" rx="1" fill="#f59e0b"/>
+            </svg>
+          </div>
+          <h3 class="text-xs sm:text-base font-black text-amber-300 leading-snug pointer-events-none">金色富豪奧林比安</h3>
+          <p class="text-[10px] sm:text-xs text-slate-300 mt-1 line-clamp-2 pointer-events-none">高視野雙層巴士駕駛艙，配八達通機、錢箱同經典綠灰儀表板。</p>
+        </button>
+
+        <!-- 2. 紅色跑車 -->
+        <button type="button" data-vehicle="sportscar" onclick="window.selectVehicle('sportscar')" class="vehicle-card group relative bg-gradient-to-b from-rose-950/50 to-slate-900/90 border-2 border-white/15 hover:border-rose-400 rounded-2xl p-3 sm:p-4 text-left transition-all hover:scale-[1.02] active:scale-95 shadow-xl cursor-pointer">
+          <div class="absolute top-2 right-2 text-[10px] font-black bg-rose-500 text-white px-2 py-0.5 rounded-full">極速貼地</div>
+          <div class="w-full h-16 sm:h-24 rounded-xl bg-slate-800/80 mb-2.5 flex items-center justify-center overflow-hidden border border-white/10 pointer-events-none">
+            <svg viewBox="0 0 120 70" class="w-24 sm:w-32 h-auto">
+              <path d="M12 46 L26 26 L82 24 L106 42 L110 54 L10 54 Z" fill="#e11d48" stroke="#fda4af" stroke-width="2"/>
+              <path d="M32 28 L78 27 L92 40 L26 40 Z" fill="#0f172a"/>
+              <circle cx="30" cy="54" r="9" fill="#090d16" stroke="#cbd5e1" stroke-width="2.5"/>
+              <circle cx="90" cy="54" r="9" fill="#090d16" stroke="#cbd5e1" stroke-width="2.5"/>
+              <rect x="98" y="43" width="10" height="4" rx="2" fill="#fef08a"/>
+            </svg>
+          </div>
+          <h3 class="text-xs sm:text-base font-black text-rose-400 leading-snug pointer-events-none">紅色超跑 GT</h3>
+          <p class="text-[10px] sm:text-xs text-slate-300 mt-1 line-clamp-2 pointer-events-none">低重心戰鬥格座艙、三幅式跑車軚盤、轉數表同車內香薰吊飾。</p>
+        </button>
+
+        <!-- 3. 電單車 -->
+        <button type="button" data-vehicle="motorcycle" onclick="window.selectVehicle('motorcycle')" class="vehicle-card group relative bg-gradient-to-b from-cyan-950/50 to-slate-900/90 border-2 border-white/15 hover:border-cyan-400 rounded-2xl p-3 sm:p-4 text-left transition-all hover:scale-[1.02] active:scale-95 shadow-xl cursor-pointer">
+          <div class="absolute top-2 right-2 text-[10px] font-black bg-cyan-400 text-slate-950 px-2 py-0.5 rounded-full">靈活壓車</div>
+          <div class="w-full h-16 sm:h-24 rounded-xl bg-slate-800/80 mb-2.5 flex items-center justify-center overflow-hidden border border-white/10 pointer-events-none">
+            <svg viewBox="0 0 120 70" class="w-24 sm:w-32 h-auto">
+              <circle cx="28" cy="50" r="12" fill="none" stroke="#94a3b8" stroke-width="4"/>
+              <circle cx="92" cy="50" r="12" fill="none" stroke="#94a3b8" stroke-width="4"/>
+              <path d="M28 50 L52 30 L78 30 L92 50" fill="none" stroke="#06b6d4" stroke-width="5" stroke-linecap="round"/>
+              <path d="M46 28 L68 24 L84 36 L52 38 Z" fill="#22d3ee"/>
+              <path d="M72 24 L82 14 L88 22 Z" fill="#e2e8f0" opacity="0.7"/>
+            </svg>
+          </div>
+          <h3 class="text-xs sm:text-base font-black text-cyan-300 leading-snug pointer-events-none">街車王電單車</h3>
+          <p class="text-[10px] sm:text-xs text-slate-300 mt-1 line-clamp-2 pointer-events-none">無車頂超開揚視野，切線時成個車頭手把跟住左右傾側壓彎！</p>
+        </button>
+      </div>
+
+      <button type="button" id="start-btn" onclick="window.startGameFromUI()" class="w-full sm:w-auto px-10 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 text-slate-950 font-black text-base sm:text-lg shadow-lg shadow-amber-500/30 transition flex items-center justify-center gap-2 cursor-pointer">
+        <span>立即開車出發</span>
+        <span>▶</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 撞車結算 / 扣分續關彈窗 -->
+  <div id="gameover-modal" class="hidden fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-slate-900 border-2 border-rose-500/60 rounded-3xl p-5 sm:p-6 text-center shadow-2xl">
+      <div class="inline-block px-3 py-1 rounded-full bg-rose-500/20 text-rose-400 text-xs font-black mb-2">
+        💥 車輛損毀！3 次機會已用完
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-black text-white mb-1">發生嚴重碰撞</h2>
+      <p id="crash-summary" class="text-slate-400 text-xs sm:text-sm mb-4">你已行駛 0.00 km，目前累積積分如下</p>
+
+      <div class="grid grid-cols-2 gap-3 bg-slate-950/80 border border-white/10 rounded-2xl p-3.5 mb-5">
+        <div>
+          <div class="text-[11px] text-slate-400 font-bold">目前積分</div>
+          <div id="modal-score" class="retro-num text-base sm:text-lg text-amber-400 mt-1">0</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400 font-bold">最高紀錄</div>
+          <div id="modal-best" class="retro-num text-base sm:text-lg text-emerald-400 mt-1">0</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2.5">
+        <!-- 扣分續關按鈕 -->
+        <button type="button" id="continue-btn" onclick="window.continueGameFromUI()" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:from-slate-700 disabled:to-slate-800 disabled:text-slate-500 active:scale-95 text-slate-950 font-black text-sm sm:text-base shadow-lg transition flex flex-col items-center justify-center cursor-pointer">
+          <span id="continue-btn-title">扣分繼續行駛 (Continue)</span>
+          <span id="continue-btn-sub" class="text-[11px] font-bold opacity-90">需扣除 300 分（距離越遠扣分越多）</span>
+        </button>
+
+        <!-- 重新開始 / 換車 -->
+        <div class="grid grid-cols-2 gap-2.5 mt-1">
+          <button type="button" id="restart-btn" onclick="window.startGameFromUI()" class="py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold text-xs sm:text-sm border border-white/10 transition cursor-pointer">
+            🔄 同車重玩
+          </button>
+          <button type="button" id="change-car-btn" onclick="window.returnToMenuFromUI()" class="py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-amber-300 font-bold text-xs sm:text-sm border border-white/10 transition cursor-pointer">
+            🚘 返去揀車
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 極速環球駕駛：第一身車廂大冒險 (Pseudo-3D First-Person Cockpit Arcade)
+     * 完整無錯獨立執行版本：
+     * - 支援全螢幕左右輕觸切線與鍵盤左右方向鍵
+     * - 1:1 行車線與車身闊度比例、充足 NPC 車流間距、起伏斜坡遮擋
+     * - 香港 / 美國 / 歐洲意大利 / 樹林與日夜天氣動態循環
+     * - 富豪奧林比安雙層巴士 / 紅色跑車 / 電單車專屬駕駛艙與撞車甩零件物理特效
+     * =========================================================================
+     */
+
+    // --- 1. Web Audio API 8-Bit 音效合成器 ---
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.isPlaying = false;
+        this.engineOsc = null;
+        this.engineGain = null;
+        this.bgmTimer = null;
+        this.noteIndex = 0;
+        this.melody = [
+          330, 392, 494, 523, 494, 392, 330, 294,
+          330, 392, 587, 523, 494, 392, 440, 392,
+          349, 440, 523, 659, 587, 523, 440, 349,
+          392, 494, 587, 659, 587, 494, 392, 294
+        ];
+      }
+
+      init() {
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        } catch (err) {
+          console.warn('AudioContext init skipped:', err);
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        try {
+          if (this.engineGain && this.ctx) {
+            this.engineGain.gain.setTargetAtTime(this.muted || !this.isPlaying ? 0 : 0.032, this.ctx.currentTime, 0.05);
+          }
+        } catch (err) {}
+        return this.muted;
+      }
+
+      startDrivingAudio(vehicleType) {
+        this.init();
+        this.stopDrivingAudio();
+        this.isPlaying = true;
+        if (!this.ctx) return;
+
+        try {
+          this.engineOsc = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          this.engineGain = this.ctx.createGain();
+
+          if (vehicleType === 'bus') {
+            this.engineOsc.type = 'sawtooth';
+            this.engineOsc.frequency.value = 46;
+            filter.type = 'lowpass';
+            filter.frequency.value = 140;
+          } else if (vehicleType === 'sportscar') {
+            this.engineOsc.type = 'sawtooth';
+            this.engineOsc.frequency.value = 78;
+            filter.type = 'lowpass';
+            filter.frequency.value = 260;
+          } else {
+            this.engineOsc.type = 'triangle';
+            this.engineOsc.frequency.value = 105;
+            filter.type = 'lowpass';
+            filter.frequency.value = 340;
+          }
+
+          this.engineGain.gain.value = this.muted ? 0 : 0.03;
+          this.engineOsc.connect(filter);
+          filter.connect(this.engineGain);
+          this.engineGain.connect(this.ctx.destination);
+          this.engineOsc.start();
+        } catch (err) {}
+
+        this.noteIndex = 0;
+        this.bgmTimer = setInterval(() => {
+          if (this.muted || !this.isPlaying) return;
+          this.playBgmNote(this.melody[this.noteIndex % this.melody.length]);
+          this.noteIndex++;
+        }, 190);
+      }
+
+      updateEnginePitch(speedRatio, vehicleType) {
+        if (!this.engineOsc || !this.ctx || !this.isPlaying) return;
+        try {
+          const base = vehicleType === 'bus' ? 44 : (vehicleType === 'sportscar' ? 75 : 100);
+          const span = vehicleType === 'bus' ? 32 : (vehicleType === 'sportscar' ? 68 : 85);
+          const clampedRatio = Math.max(0, Math.min(1.5, speedRatio));
+          this.engineOsc.frequency.setTargetAtTime(base + clampedRatio * span, this.ctx.currentTime, 0.1);
+        } catch (err) {}
+      }
+
+      playBgmNote(freq) {
+        if (!this.ctx || this.muted) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(freq, now);
+
+          gain.gain.setValueAtTime(0.02, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        } catch (err) {}
+      }
+
+      playLaneSwitch() {
+        if (!this.ctx || this.muted) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(260, now);
+          osc.frequency.exponentialRampToValueAtTime(480, now + 0.08);
+
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.1);
+        } catch (err) {}
+      }
+
+      playCrash() {
+        if (!this.ctx || this.muted) return;
+        try {
+          const now = this.ctx.currentTime;
+          const bufferSize = Math.floor(this.ctx.sampleRate * 0.45);
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.12));
+          }
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(750, now);
+          filter.frequency.exponentialRampToValueAtTime(110, now + 0.4);
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          noise.start(now);
+
+          const ping = this.ctx.createOscillator();
+          const pingGain = this.ctx.createGain();
+          ping.type = 'square';
+          ping.frequency.setValueAtTime(620, now + 0.05);
+          ping.frequency.exponentialRampToValueAtTime(190, now + 0.35);
+          pingGain.gain.setValueAtTime(0.08, now + 0.05);
+          pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+          ping.connect(pingGain);
+          pingGain.connect(this.ctx.destination);
+          ping.start(now + 0.05);
+          ping.stop(now + 0.37);
+        } catch (err) {}
+      }
+
+      stopDrivingAudio() {
+        this.isPlaying = false;
+        if (this.bgmTimer) {
+          clearInterval(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+        if (this.engineOsc) {
+          try { this.engineOsc.stop(); } catch (e) {}
+          this.engineOsc = null;
+        }
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // --- 2. 遊戲核心狀態與常數 ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let width = window.innerWidth || 800;
+    let height = window.innerHeight || 450;
+
+    function resizeCanvas() {
+      width = window.innerWidth || 800;
+      height = window.innerHeight || 450;
+      canvas.width = width;
+      canvas.height = height;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // 世界景點與環境設定
+    const REGIONS = [
+      { id: 'hk', name: '🇭🇰 香港維港', grass1: '#15803d', grass2: '#166534', theme: 'hk' },
+      { id: 'forest', name: '🌲 翠綠樹林', grass1: '#14532d', grass2: '#052e16', theme: 'forest' },
+      { id: 'usa', name: '🇺🇸 美國公路', grass1: '#b45309', grass2: '#92400e', theme: 'usa' },
+      { id: 'forest2', name: '🌳 山林彎道', grass1: '#15803d', grass2: '#14532d', theme: 'forest' },
+      { id: 'italy', name: '🇮🇹 歐洲意大利', grass1: '#4d7c0f', grass2: '#3f6212', theme: 'italy' }
+    ];
+
+    // 日夜與天氣循環
+    const WEATHERS = [
+      { id: 'day', name: '☀️ 晴朗日頭', skyTop: '#0284c7', skyBot: '#bae6fd', isNight: false, isRain: false },
+      { id: 'sunset', name: '🌇 黃昏日落', skyTop: '#7c2d12', skyBot: '#fb923c', isNight: false, isRain: false },
+      { id: 'night', name: '🌙 璀璨夜晚', skyTop: '#020617', skyBot: '#1e1b4b', isNight: true, isRain: false },
+      { id: 'rain', name: '🌧️ 濛濛細雨', skyTop: '#1e293b', skyBot: '#475569', isNight: false, isRain: true }
+    ];
+
+    let savedBest = 0;
+    try {
+      savedBest = parseInt(localStorage.getItem('cockpit_racer_best') || '0', 10) || 0;
+    } catch (e) {}
+
+    const state = {
+      status: 'menu', // 'menu' | 'playing' | 'gameover'
+      vehicle: 'bus', // 'bus' | 'sportscar' | 'motorcycle'
+      hitsLeft: 3,
+      maxHits: 3,
+      score: 0,
+      bestScore: savedBest,
+      distance: 0,
+      baseSpeed: 73, // 起步車速加快 25%
+      speed: 73,
+      maxSpeed: 215,
+      currentLanes: 3,
+      playerLane: 1,
+      playerVisualX: 1,
+      steerAngle: 0,
+      roadScroll: 0,
+      hillPhase: 0,
+      hillAmplitude: 0.45,
+      targetHillAmp: 0.45,
+      hillTimer: 5,
+      currentSlope: 0,
+      curveAmount: 0,
+      targetCurve: 0,
+      curveTimer: 0,
+      laneChangeTimer: 0,
+      traffic: [],
+      spawnTimer: 0,
+      props: [],
+      propTimer: 0,
+      shakeTime: 0,
+      invulnTime: 0,
+      ejectedParts: [],
+      detachedFlags: { part1: false, part2: false, part3: false },
+      raindrops: [],
+      wiperAngle: 0,
+      tutorialTimer: 0,
+      lastTime: 0
+    };
+
+    // 初始化雨滴粒子
+    for (let i = 0; i < 85; i++) {
+      state.raindrops.push({
+        x: Math.random(),
+        y: Math.random(),
+        len: 0.03 + Math.random() * 0.05,
+        speed: 1.2 + Math.random() * 0.8
+      });
+    }
+
+    // --- 3. DOM 參照與全局事件綁定 ---
+    const menuScreen = document.getElementById('menu-screen');
+    const hud = document.getElementById('hud');
+    const tutorialOverlay = document.getElementById('touch-tutorial');
+    const gameoverModal = document.getElementById('gameover-modal');
+    const heartsContainer = document.getElementById('hearts-container');
+    const regionBadge = document.getElementById('region-badge');
+    const weatherBadge = document.getElementById('weather-badge');
+    const speedDisplay = document.getElementById('speed-display');
+    const lanesDisplay = document.getElementById('lanes-display');
+    const scoreDisplay = document.getElementById('score-display');
+    const distDisplay = document.getElementById('dist-display');
+    const muteIcon = document.getElementById('mute-icon');
+
+    // 車輛選擇全局函數 (直接由按鈕 onclick 觸發)
+    window.selectVehicle = function(selectedType) {
+      state.vehicle = selectedType;
+      const cards = document.querySelectorAll('.vehicle-card');
+      cards.forEach(card => {
+        const isSelected = card.getAttribute('data-vehicle') === selectedType;
+        if (isSelected) {
+          card.classList.add('border-amber-400', 'ring-2', 'ring-amber-400/50', 'scale-[1.02]');
+          card.classList.remove('border-white/15');
+        } else {
+          card.classList.remove('border-amber-400', 'ring-2', 'ring-amber-400/50', 'scale-[1.02]');
+          card.classList.add('border-white/15');
+        }
+      });
+    };
+
+    // 開始遊戲全局函數
+    window.startGameFromUI = function() {
+      startNewGame();
+    };
+
+    // 續關全局函數
+    window.continueGameFromUI = function() {
+      const cost = getContinueCost();
+      if (state.score < cost) return;
+      state.score -= cost;
+      state.hitsLeft = 3;
+      state.detachedFlags = { part1: false, part2: false, part3: false };
+      state.ejectedParts = [];
+      state.traffic = [];
+      state.invulnTime = 2.0;
+      state.status = 'playing';
+      gameoverModal.classList.add('hidden');
+      hud.classList.remove('hidden');
+      updateHeartsUI();
+      sound.startDrivingAudio(state.vehicle);
+    };
+
+    // 返回揀車全局函數
+    window.returnToMenuFromUI = function() {
+      gameoverModal.classList.add('hidden');
+      hud.classList.add('hidden');
+      menuScreen.classList.remove('hidden');
+      state.status = 'menu';
+      sound.stopDrivingAudio();
+    };
+
+    // 靜音切換全局函數
+    window.toggleAudioMute = function(e) {
+      if (e) e.stopPropagation();
+      const isMuted = sound.toggleMute();
+      muteIcon.textContent = isMuted ? '🔇' : '🔊';
+    };
+
+    // --- 4. 操控邏輯：左右螢幕觸控 & 鍵盤支援 ---
+    function switchLane(dir) {
+      if (state.status !== 'playing') return;
+      const nextLane = Math.max(0, Math.min(state.currentLanes - 1, state.playerLane + dir));
+      if (nextLane !== state.playerLane) {
+        state.playerLane = nextLane;
+        state.steerAngle = dir * 0.65;
+        sound.playLaneSwitch();
+        if (state.tutorialTimer > 1.2) {
+          state.tutorialTimer = 1.2;
+        }
+      }
+    }
+
+    // 畫布觸控與滑鼠事件 (左半邊向左切線，右半邊向右切線)
+    canvas.addEventListener('touchstart', (e) => {
+      if (state.status !== 'playing') return;
+      e.preventDefault();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const touch = e.changedTouches[i];
+        if (touch.clientX < window.innerWidth * 0.5) {
+          switchLane(-1);
+        } else {
+          switchLane(1);
+        }
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (state.status !== 'playing') return;
+      if (e.clientX < window.innerWidth * 0.5) {
+        switchLane(-1);
+      } else {
+        switchLane(1);
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (state.status !== 'playing') return;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        switchLane(-1);
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        switchLane(1);
+      }
+    });
+
+    // --- 5. 遊戲初始化與核心狀態管理 ---
+    function startNewGame() {
+      resizeCanvas();
+      state.status = 'playing';
+      state.hitsLeft = 3;
+      state.score = 0;
+      state.distance = 0;
+      state.speed = state.baseSpeed;
+      state.currentLanes = 3;
+      state.playerLane = 1;
+      state.playerVisualX = 1;
+      state.steerAngle = 0;
+      state.hillPhase = 0;
+      state.hillAmplitude = 0.45;
+      state.targetHillAmp = 0.55;
+      state.hillTimer = 5;
+      state.currentSlope = 0;
+      state.curveAmount = 0;
+      state.targetCurve = 0;
+      state.curveTimer = 4;
+      state.laneChangeTimer = 11;
+      state.traffic = [];
+      state.props = [];
+      state.ejectedParts = [];
+      state.detachedFlags = { part1: false, part2: false, part3: false };
+      state.shakeTime = 0;
+      state.invulnTime = 1.0;
+      state.tutorialTimer = 4.5;
+      state.lastTime = performance.now();
+
+      menuScreen.classList.add('hidden');
+      gameoverModal.classList.add('hidden');
+      hud.classList.remove('hidden');
+
+      tutorialOverlay.classList.remove('hidden');
+      tutorialOverlay.style.opacity = '1';
+
+      // 預先生成少量遠景路邊樹木，令一開波畫面已經豐富
+      for (let i = 0; i < 6; i++) {
+        const z = 0.25 + i * 0.13;
+        state.props.push({ z, side: -1, region: 'hk', kind: i % 3 });
+        state.props.push({ z, side: 1, region: 'hk', kind: (i + 1) % 3 });
+      }
+
+      updateHeartsUI();
+      updateHUD();
+      sound.startDrivingAudio(state.vehicle);
+    }
+
+    function updateHeartsUI() {
+      heartsContainer.innerHTML = '';
+      for (let i = 0; i < state.maxHits; i++) {
+        const active = i < state.hitsLeft;
+        const span = document.createElement('span');
+        span.className = active
+          ? 'text-base sm:text-lg drop-shadow'
+          : 'text-base sm:text-lg opacity-25 grayscale';
+        span.textContent = '🛡️';
+        heartsContainer.appendChild(span);
+      }
+    }
+
+    function getContinueCost() {
+      const distKm = state.distance / 1000;
+      return Math.floor(300 + distKm * 650);
+    }
+
+    function getCurrentRegion() {
+      const idx = Math.floor(state.distance / 750) % REGIONS.length;
+      return REGIONS[idx];
+    }
+
+    function getCurrentWeather() {
+      const idx = Math.floor(state.distance / 550) % WEATHERS.length;
+      return WEATHERS[idx];
+    }
+
+    function updateHUD() {
+      const region = getCurrentRegion();
+      const weather = getCurrentWeather();
+      regionBadge.textContent = region.name;
+      weatherBadge.textContent = weather.name;
+
+      const kmh = Math.round(state.speed * 1.15);
+      speedDisplay.textContent = `${kmh} KM/H`;
+      lanesDisplay.textContent = `${state.currentLanes} 線行車`;
+
+      scoreDisplay.textContent = Math.floor(state.score).toLocaleString();
+      distDisplay.textContent = `${(state.distance / 1000).toFixed(2)} km`;
+    }
+
+    // --- 6. 遊戲物理與狀態更新 ---
+    function update(dt) {
+      if (state.status !== 'playing') return;
+
+      // 開局操作提示淡出
+      if (state.tutorialTimer > 0) {
+        state.tutorialTimer -= dt;
+        if (state.tutorialTimer <= 1.0) {
+          tutorialOverlay.style.opacity = Math.max(0, state.tutorialTimer).toString();
+        }
+        if (state.tutorialTimer <= 0) {
+          tutorialOverlay.classList.add('hidden');
+        }
+      }
+
+      // 車速隨距離慢慢加快
+      const targetSpeed = Math.min(state.maxSpeed, state.baseSpeed + state.distance * 0.019);
+      state.speed += (targetSpeed - state.speed) * dt * 1.5;
+      sound.updateEnginePitch((state.speed - state.baseSpeed) / (state.maxSpeed - state.baseSpeed), state.vehicle);
+
+      // 距離與積分遞增
+      const stepDist = state.speed * dt * 0.85;
+      state.distance += stepDist;
+      state.score += stepDist * (1 + (state.speed - state.baseSpeed) * 0.015);
+      state.roadScroll = (state.roadScroll + state.speed * dt * 0.035) % 1;
+
+      // 道路高低起伏波形推進
+      state.hillPhase += state.speed * dt * 0.022;
+      state.hillTimer -= dt;
+      if (state.hillTimer <= 0) {
+        const ampChoices = [0.25, 0.55, 0.85, 1.05];
+        state.targetHillAmp = ampChoices[Math.floor(Math.random() * ampChoices.length)];
+        state.hillTimer = 5 + Math.random() * 4;
+      }
+      state.hillAmplitude += (state.targetHillAmp - state.hillAmplitude) * dt * 0.8;
+      const rawSlope = Math.cos(state.hillPhase) * state.hillAmplitude;
+      state.currentSlope += (rawSlope - state.currentSlope) * dt * 5;
+
+      // 玩家橫向平滑移動 & 軚盤回正
+      state.playerVisualX += (state.playerLane - state.playerVisualX) * Math.min(1, dt * 14);
+      state.steerAngle *= Math.pow(0.05, dt);
+
+      // 隨機彎道變化
+      state.curveTimer -= dt;
+      if (state.curveTimer <= 0) {
+        const choices = [-0.85, -0.45, 0, 0, 0.45, 0.85];
+        state.targetCurve = choices[Math.floor(Math.random() * choices.length)];
+        state.curveTimer = 3.5 + Math.random() * 3.5;
+      }
+      state.curveAmount += (state.targetCurve - state.curveAmount) * dt * 1.2;
+
+      // 動態行車線數量變化 (2 線、3 線、4 線隨機切換)
+      state.laneChangeTimer -= dt;
+      if (state.laneChangeTimer <= 0) {
+        const laneOptions = [2, 3, 4].filter(n => n !== state.currentLanes);
+        const nextLanes = laneOptions[Math.floor(Math.random() * laneOptions.length)];
+        state.currentLanes = nextLanes;
+        if (state.playerLane >= state.currentLanes) {
+          state.playerLane = state.currentLanes - 1;
+        }
+        state.traffic.forEach(car => {
+          if (car.lane >= state.currentLanes) {
+            car.lane = state.currentLanes - 1;
+          }
+        });
+        state.laneChangeTimer = 11 + Math.random() * 6;
+      }
+
+      // 生成前方交通車輛：稀疏並保持充足安全距離，保證有位走
+      state.spawnTimer -= dt;
+      const farthestCarDist = state.traffic.reduce((minD, c) => Math.min(minD, 1 - c.z), 1);
+      const minGapClear = state.traffic.length === 0 || farthestCarDist > 0.36;
+      const spawnInterval = Math.max(1.25, 2.35 - (state.speed - state.baseSpeed) * 0.006);
+      if (state.spawnTimer <= 0 && minGapClear && state.traffic.length < 4) {
+        spawnTrafficWave();
+        state.spawnTimer = spawnInterval;
+      }
+
+      // 更新前車位置
+      for (let i = state.traffic.length - 1; i >= 0; i--) {
+        const car = state.traffic[i];
+        const relSpeed = (state.speed - car.speed) * 0.0042;
+        car.z -= relSpeed * dt;
+
+        // 碰撞判定
+        if (car.z <= 0.11 && car.z >= -0.02) {
+          if (Math.abs(car.lane - state.playerVisualX) < 0.44 && state.invulnTime <= 0) {
+            triggerCrash(car);
+          }
+        }
+
+        if (car.z < -0.15) {
+          state.traffic.splice(i, 1);
+        }
+      }
+
+      // 生成路邊景點/樹木物件
+      state.propTimer -= dt;
+      if (state.propTimer <= 0) {
+        const region = getCurrentRegion();
+        state.props.push({
+          z: 1.0,
+          side: -1,
+          region: region.theme,
+          kind: Math.floor(Math.random() * 3)
+        });
+        state.props.push({
+          z: 1.0,
+          side: 1,
+          region: region.theme,
+          kind: Math.floor(Math.random() * 3)
+        });
+        state.propTimer = Math.max(0.14, 0.32 - state.speed * 0.0008);
+      }
+
+      for (let i = state.props.length - 1; i >= 0; i--) {
+        const prop = state.props[i];
+        prop.z -= state.speed * 0.0042 * dt;
+        if (prop.z < -0.1) {
+          state.props.splice(i, 1);
+        }
+      }
+
+      // 更新撞車震動、無敵閃爍與車廂甩飛零件物理
+      if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+      if (state.invulnTime > 0) state.invulnTime = Math.max(0, state.invulnTime - dt);
+
+      for (let i = state.ejectedParts.length - 1; i >= 0; i--) {
+        const part = state.ejectedParts[i];
+        part.x += part.vx * dt;
+        part.y += part.vy * dt;
+        part.vy += 980 * dt;
+        part.rot += part.vRot * dt;
+        part.life -= dt;
+        if (part.life <= 0) {
+          state.ejectedParts.splice(i, 1);
+        }
+      }
+
+      // 更新雨滴與水潑
+      const weather = getCurrentWeather();
+      if (weather.isRain) {
+        state.wiperAngle = Math.sin(performance.now() * 0.0065) * 0.85;
+        state.raindrops.forEach(drop => {
+          drop.y += drop.speed * dt;
+          drop.x -= 0.15 * dt;
+          if (drop.y > 1) {
+            drop.y = -0.05;
+            drop.x = Math.random();
+          }
+          if (drop.x < 0) drop.x += 1;
+        });
+      }
+
+      updateHUD();
+    }
+
+    function spawnTrafficWave() {
+      const lanes = state.currentLanes;
+      const maxBlock = Math.max(1, lanes - 2);
+      const count = lanes >= 4 && Math.random() < 0.35 ? 2 : 1;
+      const finalCount = Math.min(maxBlock, count);
+
+      const available = [];
+      for (let i = 0; i < lanes; i++) available.push(i);
+      for (let i = available.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [available[i], available[j]] = [available[j], available[i]];
+      }
+
+      const carColors = ['#ef4444', '#3b82f6', '#eab308', '#a855f7', '#ec4899', '#f8fafc', '#10b981'];
+      const carTypes = ['sedan', 'taxi', 'van', 'truck'];
+
+      for (let i = 0; i < finalCount; i++) {
+        state.traffic.push({
+          lane: available[i],
+          z: 1.0,
+          speed: state.speed * (0.46 + Math.random() * 0.08),
+          color: carColors[Math.floor(Math.random() * carColors.length)],
+          type: carTypes[Math.floor(Math.random() * carTypes.length)]
+        });
+      }
+    }
+
+    // 觸發撞車與車廂零件甩出效果
+    function triggerCrash(hitCar) {
+      sound.playCrash();
+      state.hitsLeft--;
+      state.shakeTime = 0.55;
+      state.invulnTime = 1.4;
+      state.speed = Math.max(state.baseSpeed * 0.85, state.speed * 0.72);
+      hitCar.z = -0.5;
+      updateHeartsUI();
+
+      const hitNumber = 3 - state.hitsLeft;
+      spawnCockpitDebris(hitNumber);
+
+      if (state.hitsLeft <= 0) {
+        setTimeout(() => {
+          enterGameOver();
+        }, 520);
+      }
+    }
+
+    function spawnCockpitDebris(hitNumber) {
+      if (hitNumber === 1) state.detachedFlags.part1 = true;
+      if (hitNumber === 2) state.detachedFlags.part2 = true;
+      if (hitNumber >= 3) state.detachedFlags.part3 = true;
+
+      const labelsByVehicle = {
+        bus: ['八達通機甩咗出嚟！', '巴士錢箱蓋飛脫！', '富豪車頭廠徽甩出！'],
+        sportscar: ['車內倒後鏡飛甩！', '香薰公仔彈飛！', '跑車波棍頭甩出！'],
+        motorcycle: ['頭盔風鏡飛脫！', '左邊倒後鏡甩出！', '油箱蓋彈飛！']
+      };
+
+      const label = (labelsByVehicle[state.vehicle] || labelsByVehicle.bus)[Math.min(2, hitNumber - 1)];
+
+      state.ejectedParts.push({
+        x: width * (0.35 + Math.random() * 0.3),
+        y: height * 0.65,
+        vx: (Math.random() - 0.5) * 550,
+        vy: -420 - Math.random() * 220,
+        rot: 0,
+        vRot: (Math.random() - 0.5) * 14,
+        label: label,
+        vehicle: state.vehicle,
+        partIndex: hitNumber,
+        life: 1.6
+      });
+    }
+
+    function enterGameOver() {
+      state.status = 'gameover';
+      sound.stopDrivingAudio();
+
+      const finalScore = Math.floor(state.score);
+      if (finalScore > state.bestScore) {
+        state.bestScore = finalScore;
+        try {
+          localStorage.setItem('cockpit_racer_best', state.bestScore.toString());
+        } catch (e) {}
+      }
+
+      const cost = getContinueCost();
+      const canContinue = finalScore >= cost;
+
+      document.getElementById('crash-summary').textContent =
+        `你已駕駛 ${state.vehicle === 'bus' ? '金色富豪巴士' : (state.vehicle === 'sportscar' ? '紅色超跑' : '電單車')} 行駛 ${(state.distance / 1000).toFixed(2)} km`;
+      document.getElementById('modal-score').textContent = finalScore.toLocaleString();
+      document.getElementById('modal-best').textContent = state.bestScore.toLocaleString();
+
+      const continueBtn = document.getElementById('continue-btn');
+      const continueTitle = document.getElementById('continue-btn-title');
+      const continueSub = document.getElementById('continue-btn-sub');
+
+      if (canContinue) {
+        continueBtn.disabled = false;
+        continueTitle.textContent = `扣 ${cost.toLocaleString()} 分繼續行駛 (Continue)`;
+        continueSub.textContent = `剩餘積分：${(finalScore - cost).toLocaleString()} 分（距離越遠扣分越多）`;
+      } else {
+        continueBtn.disabled = true;
+        continueTitle.textContent = `積分不足以續關（需 ${cost.toLocaleString()} 分）`;
+        continueSub.textContent = '累積更多距離積分即可解鎖原地續關！';
+      }
+
+      gameoverModal.classList.remove('hidden');
+    }
+
+    // --- 7. 偽 3D 座標投影與斜坡起伏算法 ---
+    function getElevationOffset(p) {
+      const distAhead = (1 - p) * 5.2;
+      const wave = Math.sin(state.hillPhase + distAhead) - Math.sin(state.hillPhase);
+      return -wave * state.hillAmplitude * Math.pow(1 - p, 1.15) * (height * 0.24);
+    }
+
+    function getProjectedRoadWidth(p, lanes) {
+      // 1 條行車線闊度 = 1 架車闊度 (近處單線佔螢幕闊度 33%)
+      const singleLaneBase = width * 0.33;
+      const nearRoadW = singleLaneBase * lanes;
+      const farRoadW = width * 0.035 * lanes;
+      return farRoadW + p * (nearRoadW - farRoadW);
+    }
+
+    // --- 8. 偽 3D 畫面渲染引擎 ---
+    function draw() {
+      const region = getCurrentRegion();
+      const weather = getCurrentWeather();
+      const horizonY = height * (0.43 + state.currentSlope * 0.055);
+
+      ctx.save();
+
+      // 撞車螢幕震動效果
+      if (state.shakeTime > 0) {
+        const mag = state.shakeTime * 26;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      // 1) 繪製天空
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, height * 0.65);
+      skyGrad.addColorStop(0, weather.skyTop);
+      skyGrad.addColorStop(1, weather.skyBot);
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // 太陽 / 月亮 / 星星
+      drawCelestialBodies(weather, horizonY);
+
+      // 2) 地平線遠景剪影 (香港維港 / 美國金門大橋 / 意大利羅馬競技場 / 樹林山脈)
+      drawHorizonBackdrop(region.theme, weather.isNight, horizonY);
+
+      // 3) 偽 3D 地面、高低起伏坡度與彎道多邊形分段繪製
+      const strips = 64;
+      const roadHeight = Math.max(10, height - horizonY);
+      const playerNorm = (state.playerVisualX + 0.5) / state.currentLanes - 0.5;
+
+      const slices = [];
+      for (let i = 0; i <= strips; i++) {
+        const t = i / strips;
+        const p = Math.pow(t, 1.65);
+        const elevY = getElevationOffset(p);
+        const y = horizonY + p * roadHeight + elevY;
+
+        const curveOffset = state.curveAmount * Math.pow(1 - p, 2) * width * 0.34;
+        const roadW = getProjectedRoadWidth(p, state.currentLanes);
+        const playerShift = -playerNorm * roadW;
+        const cx = width * 0.5 + curveOffset + playerShift;
+
+        slices.push({ t, p, y, cx, roadW });
+      }
+
+      let minClipY = height;
+      const visibleDepthClips = [];
+
+      for (let i = strips - 1; i >= 0; i--) {
+        const sFar = slices[i];
+        const sNear = slices[i + 1];
+
+        const drawTopY = Math.min(sFar.y, minClipY);
+        const drawBotY = Math.min(sNear.y, minClipY);
+
+        visibleDepthClips.push({ pFar: sFar.p, pNear: sNear.p, clipY: minClipY });
+
+        if (drawBotY > drawTopY) {
+          const p1 = sFar.p;
+          const stripePhase = Math.floor((1 - p1) * 14 + state.roadScroll * 2) % 2 === 0;
+
+          // 草地底色
+          ctx.fillStyle = stripePhase ? region.grass1 : region.grass2;
+          if (weather.isNight) {
+            ctx.fillStyle = stripePhase ? '#062c16' : '#041f0f';
+          }
+          ctx.fillRect(0, drawTopY, width, drawBotY - drawTopY + 1.2);
+
+          // 路肩紅白防撞邊石
+          const kerbW1 = sFar.roadW * 1.05;
+          const kerbW2 = sNear.roadW * 1.05;
+          ctx.fillStyle = stripePhase ? '#ef4444' : '#f8fafc';
+          if (weather.isNight) ctx.fillStyle = stripePhase ? '#991b1b' : '#94a3b8';
+          drawTrapezoid(sFar.cx, drawTopY, kerbW1, sNear.cx, drawBotY, kerbW2);
+
+          // 柏油路面
+          ctx.fillStyle = weather.isRain
+            ? (stripePhase ? '#1e293b' : '#263345')
+            : (weather.isNight ? (stripePhase ? '#0f172a' : '#162033') : (stripePhase ? '#334155' : '#3b485c'));
+          drawTrapezoid(sFar.cx, drawTopY, sFar.roadW, sNear.cx, drawBotY, sNear.roadW);
+
+          // 夜晚車頭燈照亮路面光束
+          if (weather.isNight && p1 > 0.12) {
+            ctx.fillStyle = 'rgba(254, 249, 195, 0.11)';
+            drawTrapezoid(sFar.cx, drawTopY, sFar.roadW * 0.55, sNear.cx, drawBotY, sNear.roadW * 0.55);
+          }
+
+          // 行車線虛線分隔線
+          if (stripePhase && p1 > 0.03) {
+            ctx.fillStyle = weather.isNight ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.88)';
+            for (let l = 1; l < state.currentLanes; l++) {
+              const frac = l / state.currentLanes - 0.5;
+              const lx1 = sFar.cx + frac * sFar.roadW;
+              const lx2 = sNear.cx + frac * sNear.roadW;
+              const lineW1 = Math.max(1.5, p1 * 5.5);
+              const lineW2 = Math.max(2, sNear.p * 7.5);
+              drawTrapezoid(lx1, drawTopY, lineW1, lx2, drawBotY, lineW2);
+            }
+          }
+        }
+
+        if (sFar.y < minClipY) {
+          minClipY = sFar.y;
+        }
+      }
+
+      const getProjectionAtP = (p) => {
+        const elevY = getElevationOffset(p);
+        const y = horizonY + p * roadHeight + elevY;
+        const curveOffset = state.curveAmount * Math.pow(1 - p, 2) * width * 0.34;
+        const roadW = getProjectedRoadWidth(p, state.currentLanes);
+        const playerShift = -playerNorm * roadW;
+        const cx = width * 0.5 + curveOffset + playerShift;
+
+        let clipY = height;
+        for (let k = 0; k < visibleDepthClips.length; k++) {
+          const seg = visibleDepthClips[k];
+          if (p >= seg.pFar && p <= seg.pNear) {
+            clipY = seg.clipY;
+            break;
+          }
+        }
+        return { y, cx, roadW, clipY };
+      };
+
+      // 4) 繪製路邊景物 (由遠至近排序)
+      const sortedProps = [...state.props].sort((a, b) => b.z - a.z);
+      sortedProps.forEach(prop => {
+        drawRoadsideProp(prop, getProjectionAtP, weather.isNight);
+      });
+
+      // 5) 繪製前方交通車輛 (由遠至近)
+      const sortedTraffic = [...state.traffic].sort((a, b) => b.z - a.z);
+      sortedTraffic.forEach(car => {
+        drawTrafficCar(car, getProjectionAtP, weather.isNight);
+      });
+
+      // 6) 落雨天氣雨絲
+      if (weather.isRain) {
+        drawRainStreaks();
+      }
+
+      // 7) 繪製第一身駕駛艙內籠 + 水潑 + 甩飛零件
+      drawCockpitInterior(weather.isRain, weather.isNight);
+      drawEjectedParts();
+
+      ctx.restore();
+    }
+
+    function drawTrapezoid(x1, y1, w1, x2, y2, w2) {
+      ctx.beginPath();
+      ctx.moveTo(x1 - w1 * 0.5, y1);
+      ctx.lineTo(x1 + w1 * 0.5, y1);
+      ctx.lineTo(x2 + w2 * 0.5, y2 + 1);
+      ctx.lineTo(x2 - w2 * 0.5, y2 + 1);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawCelestialBodies(weather, horizonY) {
+      const shiftX = -state.curveAmount * width * 0.15;
+      if (weather.isNight) {
+        ctx.fillStyle = '#ffffff';
+        for (let i = 0; i < 28; i++) {
+          const sx = ((i * 173) % width + shiftX + width) % width;
+          const sy = (i * 67) % Math.max(40, horizonY * 0.78);
+          ctx.fillRect(sx, sy, (i % 3 === 0 ? 2.5 : 1.5), (i % 3 === 0 ? 2.5 : 1.5));
+        }
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(width * 0.78 + shiftX, horizonY * 0.28, 22, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (!weather.isRain) {
+        ctx.fillStyle = weather.id === 'sunset' ? '#fdba74' : '#fef08a';
+        ctx.beginPath();
+        ctx.arc(width * 0.75 + shiftX, horizonY * (weather.id === 'sunset' ? 0.72 : 0.3), 28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawHorizonBackdrop(theme, isNight, horizonY) {
+      const parallax = -state.curveAmount * width * 0.25 - state.playerVisualX * 18;
+      ctx.save();
+      ctx.translate(parallax, horizonY);
+
+      if (theme === 'hk') {
+        // 香港維港摩天大廈 + 青馬大橋剪影
+        ctx.fillStyle = isNight ? '#0f172a' : '#1e3a5f';
+        const buildings = [
+          { x: -320, w: 45, h: 110 }, { x: -265, w: 38, h: 145 }, { x: -215, w: 50, h: 95 },
+          { x: -150, w: 42, h: 165 }, { x: 120, w: 48, h: 155 }, { x: 180, w: 40, h: 120 },
+          { x: 235, w: 55, h: 175 }, { x: 305, w: 45, h: 105 }
+        ];
+        buildings.forEach(b => {
+          ctx.fillRect(width * 0.5 + b.x, -b.h, b.w, b.h);
+          if (isNight) {
+            ctx.fillStyle = '#fde047';
+            for (let wy = -b.h + 12; wy < -12; wy += 16) {
+              for (let wx = 6; wx < b.w - 8; wx += 11) {
+                if ((wx + wy) % 3 !== 0) ctx.fillRect(width * 0.5 + b.x + wx, wy, 4, 6);
+              }
+            }
+            ctx.fillStyle = '#0f172a';
+          }
+        });
+        // 青馬大橋雙塔與懸索
+        ctx.strokeStyle = isNight ? '#38bdf8' : '#64748b';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(width * 0.5 - 90, 0); ctx.lineTo(width * 0.5 - 90, -85);
+        ctx.moveTo(width * 0.5 + 90, 0); ctx.lineTo(width * 0.5 + 90, -85);
+        ctx.moveTo(width * 0.5 - 150, -35);
+        ctx.quadraticCurveTo(width * 0.5, -20, width * 0.5 + 150, -35);
+        ctx.stroke();
+      } else if (theme === 'usa') {
+        // 美國金門大橋與自由神像剪影
+        ctx.fillStyle = isNight ? '#1e1b4b' : '#78350f';
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(width * 0.25, -65); ctx.lineTo(width * 0.55, -25);
+        ctx.lineTo(width * 0.85, -75); ctx.lineTo(width * 1.2, 0); ctx.fill();
+
+        // 金門大橋紅橋塔
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(width * 0.28, 0); ctx.lineTo(width * 0.28, -95);
+        ctx.moveTo(width * 0.44, 0); ctx.lineTo(width * 0.44, -95);
+        ctx.moveTo(width * 0.22, -45); ctx.quadraticCurveTo(width * 0.36, -30, width * 0.50, -45);
+        ctx.stroke();
+
+        // 自由神像剪影
+        const sx = width * 0.72;
+        ctx.fillStyle = isNight ? '#0d9488' : '#115e59';
+        ctx.fillRect(sx - 10, -45, 20, 45);
+        ctx.beginPath(); ctx.arc(sx, -53, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(sx + 6, -74, 4, 24);
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(sx + 8, -77, 4, 0, Math.PI * 2); ctx.fill();
+      } else if (theme === 'italy') {
+        // 意大利羅馬競技場 + 比薩斜塔剪影
+        ctx.fillStyle = isNight ? '#1e293b' : '#57534e';
+        const cx = width * 0.32;
+        ctx.fillRect(cx - 65, -52, 130, 52);
+        ctx.fillStyle = isNight ? '#fbbf24' : '#292524';
+        for (let ax = -52; ax <= 44; ax += 22) {
+          ctx.beginPath();
+          ctx.arc(cx + ax, -32, 6, Math.PI, 0);
+          ctx.fillRect(cx + ax - 6, -32, 12, 14);
+          ctx.fill();
+        }
+        // 比薩斜塔
+        ctx.save();
+        ctx.translate(width * 0.72, 0);
+        ctx.rotate(0.11);
+        ctx.fillStyle = isNight ? '#cbd5e1' : '#e7e5e4';
+        ctx.fillRect(-14, -92, 28, 92);
+        ctx.strokeStyle = '#78716c';
+        ctx.lineWidth = 2;
+        for (let ty = -80; ty < 0; ty += 16) {
+          ctx.beginPath(); ctx.moveTo(-14, ty); ctx.lineTo(14, ty); ctx.stroke();
+        }
+        ctx.restore();
+      } else {
+        // 樹林山脈剪影
+        ctx.fillStyle = isNight ? '#022c22' : '#14532d';
+        ctx.beginPath();
+        ctx.moveTo(-200, 0);
+        for (let mx = -200; mx <= width + 200; mx += 90) {
+          ctx.lineTo(mx + 45, -55 - (Math.abs(mx) % 45));
+          ctx.lineTo(mx + 90, 0);
+        }
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawRoadsideProp(prop, getProjectionAtP, isNight) {
+      const p = Math.pow(1 - prop.z, 1.65);
+      if (p <= 0.02) return;
+
+      const { y, cx, roadW, clipY } = getProjectionAtP(p);
+      if (y > clipY + 40 * p) return;
+
+      const x = cx + prop.side * (roadW * 0.56 + p * 68);
+      const scale = Math.max(0.12, p * 1.35);
+
+      ctx.save();
+      if (y > clipY) {
+        ctx.beginPath();
+        ctx.rect(0, 0, width, clipY);
+        ctx.clip();
+      }
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      if (prop.region === 'hk') {
+        if (prop.kind === 0) {
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(-3, -95, 6, 95);
+          ctx.fillRect(-3, -95, -prop.side * 24, 5);
+          ctx.fillStyle = isNight ? '#fef08a' : '#e2e8f0';
+          ctx.beginPath(); ctx.arc(-prop.side * 22, -91, 6, 0, Math.PI * 2); ctx.fill();
+        } else if (prop.kind === 1) {
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(-4, -85, 8, 85);
+          ctx.fillStyle = prop.side < 0 ? '#e11d48' : '#0284c7';
+          ctx.fillRect(-22, -80, 44, 32);
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(-22, -80, 44, 32);
+        } else {
+          drawTreeGraphic('#16a34a', '#15803d');
+        }
+      } else if (prop.region === 'usa') {
+        if (prop.kind === 0) {
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.roundRect(-7, -72, 14, 72, 7);
+          ctx.roundRect(-22, -52, 16, 10, 5);
+          ctx.roundRect(-22, -64, 9, 20, 4);
+          ctx.roundRect(6, -44, 16, 10, 5);
+          ctx.roundRect(13, -58, 9, 22, 4);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(-3, -65, 6, 65);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(-18, -68, 36, 30);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(-12, -58, 24, 5);
+          ctx.fillRect(-12, -48, 18, 5);
+        }
+      } else if (prop.region === 'italy') {
+        ctx.fillStyle = '#3f6212';
+        ctx.fillRect(-4, -22, 8, 22);
+        ctx.fillStyle = '#4d7c0f';
+        ctx.beginPath();
+        ctx.moveTo(0, -115);
+        ctx.quadraticCurveTo(18, -55, 11, -18);
+        ctx.lineTo(-11, -18);
+        ctx.quadraticCurveTo(-18, -55, 0, -115);
+        ctx.fill();
+      } else {
+        drawTreeGraphic('#22c55e', '#166534');
+        if (state.curveAmount !== 0) {
+          ctx.fillStyle = '#84cc16';
+          ctx.beginPath();
+          ctx.arc(prop.side * 16, -8, 14, 0, Math.PI * 2);
+          ctx.arc(prop.side * 30, -6, 11, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawTreeGraphic(c1, c2) {
+      ctx.fillStyle = '#713f12';
+      ctx.fillRect(-5, -28, 10, 28);
+      ctx.fillStyle = c2;
+      ctx.beginPath(); ctx.arc(0, -45, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c1;
+      ctx.beginPath(); ctx.arc(-6, -54, 20, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function drawTrafficCar(car, getProjectionAtP, isNight) {
+      const p = Math.pow(1 - car.z, 1.65);
+      if (p <= 0.01) return;
+
+      const { y, cx, roadW, clipY } = getProjectionAtP(p);
+      const singleLaneW = roadW / state.currentLanes;
+      const carW = Math.max(12, singleLaneW * 0.88);
+      const carH = car.type === 'truck' ? carW * 0.92 : (car.type === 'van' ? carW * 0.76 : carW * 0.62);
+
+      if (y - carH > clipY) return;
+
+      const laneFrac = (car.lane + 0.5) / state.currentLanes - 0.5;
+      const x = cx + laneFrac * roadW;
+
+      ctx.save();
+      if (y > clipY) {
+        ctx.beginPath();
+        ctx.rect(0, 0, width, clipY);
+        ctx.clip();
+      }
+      ctx.translate(x, y);
+
+      // 車底陰影
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, carW * 0.54, carH * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 車輪
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(-carW * 0.46, -carH * 0.16, carW * 0.18, carH * 0.18);
+      ctx.fillRect(carW * 0.28, -carH * 0.16, carW * 0.18, carH * 0.18);
+
+      // 車身主體
+      ctx.fillStyle = car.color;
+      ctx.beginPath();
+      ctx.roundRect(-carW * 0.48, -carH * 0.62, carW * 0.96, carH * 0.48, 5 * p);
+      ctx.fill();
+
+      // 車頂 / 車廂上部
+      ctx.fillStyle = car.type === 'truck' ? '#e2e8f0' : car.color;
+      ctx.beginPath();
+      ctx.roundRect(-carW * 0.38, -carH * 0.98, carW * 0.76, carH * 0.42, 6 * p);
+      ctx.fill();
+
+      // 後擋風玻璃
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(-carW * 0.32, -carH * 0.91, carW * 0.64, carH * 0.28, 3 * p);
+      ctx.fill();
+
+      // 發光車尾燈
+      ctx.fillStyle = isNight ? '#ff2a2a' : '#dc2626';
+      if (isNight) {
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 12 * p;
+      }
+      ctx.fillRect(-carW * 0.43, -carH * 0.48, carW * 0.2, carH * 0.13);
+      ctx.fillRect(carW * 0.23, -carH * 0.48, carW * 0.2, carH * 0.13);
+      ctx.shadowBlur = 0;
+
+      // 車牌
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(-carW * 0.13, -carH * 0.32, carW * 0.26, carH * 0.11);
+
+      ctx.restore();
+    }
+
+    function drawRainStreaks() {
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      state.raindrops.forEach(d => {
+        const rx = d.x * width;
+        const ry = d.y * height;
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 8, ry + d.len * height);
+      });
+      ctx.stroke();
+    }
+
+    // --- 9. 三款專屬車廂內籠繪製 (巴士 / 跑車 / 電單車) ---
+    function drawCockpitInterior(isRain, isNight) {
+      if (state.invulnTime > 0 && Math.floor(state.invulnTime * 14) % 2 === 0) {
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      ctx.save();
+      const pitchOffsetY = -state.currentSlope * (height * 0.028);
+      ctx.translate(0, pitchOffsetY);
+
+      if (state.vehicle === 'bus') {
+        drawBusCockpit(isRain);
+      } else if (state.vehicle === 'sportscar') {
+        drawSportsCarCockpit(isRain);
+      } else {
+        drawMotorcycleCockpit(isRain);
+      }
+      ctx.restore();
+    }
+
+    // 1) 金色香港富豪奧林比安雙層巴士駕駛艙
+    function drawBusCockpit(isRain) {
+      const dashY = height * 0.73;
+
+      if (isRain) {
+        drawWiperBlade(width * 0.35, dashY + 5, height * 0.44, state.wiperAngle);
+        drawWiperBlade(width * 0.72, dashY + 5, height * 0.44, state.wiperAngle);
+      }
+
+      // 金色車頭A柱與車頂邊框
+      ctx.fillStyle = '#b48a1e';
+      ctx.fillRect(0, 0, width, height * 0.065);
+      ctx.fillRect(0, 0, width * 0.04, height);
+      ctx.fillRect(width * 0.96, 0, width * 0.04, height);
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(0, height * 0.055, width, height * 0.012);
+
+      // 巴士路線牌箱
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(width * 0.36, height * 0.01, width * 0.28, height * 0.055, 6);
+      ctx.fill();
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = `bold ${Math.max(11, Math.round(height * 0.026))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('968  元朗(西) ➔ 銅鑼灣', width * 0.5, height * 0.046);
+
+      // 左側八達通機與錢箱 (撞車會甩出)
+      if (!state.detachedFlags.part1) {
+        ctx.fillStyle = '#0284c7';
+        ctx.beginPath();
+        ctx.roundRect(width * 0.14, dashY - height * 0.11, width * 0.08, height * 0.12, 8);
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(width * 0.18, dashY - height * 0.055, height * 0.028, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (!state.detachedFlags.part2) {
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(width * 0.06, dashY - height * 0.06, width * 0.07, height * 0.08);
+      }
+
+      // 經典富豪巴士綠灰色大型儀表台
+      const dashGrad = ctx.createLinearGradient(0, dashY, 0, height);
+      dashGrad.addColorStop(0, '#374151');
+      dashGrad.addColorStop(1, '#111827');
+      ctx.fillStyle = dashGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, dashY + 15);
+      ctx.quadraticCurveTo(width * 0.5, dashY - 16, width, dashY + 15);
+      ctx.lineTo(width, height + 30);
+      ctx.lineTo(0, height + 30);
+      ctx.fill();
+
+      // 儀表板錶盤
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath();
+      ctx.roundRect(width * 0.39, dashY + height * 0.03, width * 0.22, height * 0.11, 10);
+      ctx.fill();
+      drawDialGauge(width * 0.45, dashY + height * 0.085, height * 0.042, (state.speed / state.maxSpeed) * 2.4, '#10b981');
+      drawDialGauge(width * 0.55, dashY + height * 0.085, height * 0.042, 1.3, '#f59e0b');
+
+      // 巴士大軚盤 (隨切線轉動)
+      drawSteeringWheel(width * 0.5, height * 0.93, height * 0.19, state.steerAngle, '#1f2937', 4, !state.detachedFlags.part3);
+    }
+
+    // 2) 紅色超跑 GT 駕駛艙
+    function drawSportsCarCockpit(isRain) {
+      const dashY = height * 0.72;
+
+      if (isRain) {
+        drawWiperBlade(width * 0.48, dashY + 6, height * 0.46, state.wiperAngle);
+      }
+
+      // 紅色跑車車頭蓋隆起線條
+      ctx.fillStyle = '#be123c';
+      ctx.beginPath();
+      ctx.moveTo(width * 0.18, dashY + 10);
+      ctx.lineTo(width * 0.28, height * 0.63);
+      ctx.lineTo(width * 0.72, height * 0.63);
+      ctx.lineTo(width * 0.82, dashY + 10);
+      ctx.fill();
+
+      // 傾側A柱與車頂
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(width * 0.12, 0); ctx.lineTo(width * 0.05, height); ctx.lineTo(0, height);
+      ctx.moveTo(width, 0); ctx.lineTo(width * 0.88, 0); ctx.lineTo(width * 0.95, height); ctx.lineTo(width, height);
+      ctx.fill();
+      ctx.fillRect(0, 0, width, height * 0.045);
+
+      // 中央倒後鏡 (第1次撞車會飛甩)
+      if (!state.detachedFlags.part1) {
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.roundRect(width * 0.43, height * 0.055, width * 0.14, height * 0.048, 8);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(width * 0.44, height * 0.062, width * 0.12, height * 0.034);
+      }
+
+      // 香薰公仔吊飾 (第2次撞車會彈飛)
+      if (!state.detachedFlags.part2) {
+        const swing = Math.sin(performance.now() * 0.005) * 0.25 + state.steerAngle * 0.5;
+        ctx.save();
+        ctx.translate(width * 0.5, height * 0.103);
+        ctx.rotate(swing);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 22); ctx.stroke();
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath(); ctx.arc(0, 28, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      // 碳纖維戰鬥格儀表台
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath();
+      ctx.moveTo(0, dashY);
+      ctx.quadraticCurveTo(width * 0.5, dashY - 22, width, dashY);
+      ctx.lineTo(width, height + 30);
+      ctx.lineTo(0, height + 30);
+      ctx.fill();
+
+      // 紅色車縫線裝飾邊
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, dashY + 4);
+      ctx.quadraticCurveTo(width * 0.5, dashY - 18, width, dashY + 4);
+      ctx.stroke();
+
+      // 跑車三環轉數表
+      drawDialGauge(width * 0.43, dashY + height * 0.08, height * 0.042, 1.8, '#f43f5e');
+      drawDialGauge(width * 0.50, dashY + height * 0.075, height * 0.048, (state.speed / state.maxSpeed) * 2.5, '#38bdf8');
+      drawDialGauge(width * 0.57, dashY + height * 0.08, height * 0.042, 1.5, '#fbbf24');
+
+      // 左側波棍 (第3次撞車會甩出波棍頭)
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(width * 0.72, height); ctx.lineTo(width * 0.70, height * 0.84); ctx.stroke();
+      if (!state.detachedFlags.part3) {
+        ctx.fillStyle = '#e11d48';
+        ctx.beginPath(); ctx.arc(width * 0.70, height * 0.83, 12, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 運動型三幅式軚盤
+      drawSteeringWheel(width * 0.5, height * 0.92, height * 0.175, state.steerAngle, '#e11d48', 3, true);
+    }
+
+    // 3) 街車王電單車駕駛視角 (切線時成個車頭手把跟住左右傾側壓車)
+    function drawMotorcycleCockpit(isRain) {
+      if (isRain) {
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+        for (let i = 0; i < 18; i++) {
+          const dx = ((i * 97) % (width * 0.9)) + width * 0.05;
+          const dy = ((i * 53) % (height * 0.8)) + height * 0.05;
+          ctx.beginPath(); ctx.arc(dx, dy, 4 + (i % 4), 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      ctx.save();
+      const leanAngle = state.steerAngle * 0.42;
+      ctx.translate(width * 0.5, height * 0.88);
+      ctx.rotate(leanAngle);
+
+      // 透明擋風鏡 (第1次撞車飛脫)
+      if (!state.detachedFlags.part1) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.75)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-width * 0.14, -height * 0.14);
+        ctx.quadraticCurveTo(0, -height * 0.34, width * 0.14, -height * 0.14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 左右倒後鏡 (第2次撞車甩出)
+      if (!state.detachedFlags.part2) {
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-width * 0.16, -height * 0.08); ctx.lineTo(-width * 0.25, -height * 0.20);
+        ctx.moveTo(width * 0.16, -height * 0.08); ctx.lineTo(width * 0.25, -height * 0.20);
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.ellipse(-width * 0.27, -height * 0.21, 26, 14, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(width * 0.27, -height * 0.21, 26, 14, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 車頭手把橫桿與左右握把
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-width * 0.30, -height * 0.02);
+      ctx.lineTo(-width * 0.12, -height * 0.08);
+      ctx.lineTo(width * 0.12, -height * 0.08);
+      ctx.lineTo(width * 0.30, -height * 0.02);
+      ctx.stroke();
+
+      // 橡膠手把套
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(-width * 0.30, -height * 0.02); ctx.lineTo(-width * 0.21, -height * 0.05);
+      ctx.moveTo(width * 0.30, -height * 0.02); ctx.lineTo(width * 0.21, -height * 0.05);
+      ctx.stroke();
+
+      // 中央液晶儀表板
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-width * 0.09, -height * 0.15, width * 0.18, height * 0.09, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#22d3ee';
+      ctx.font = `bold ${Math.max(12, Math.round(height * 0.03))}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`${Math.round(state.speed * 1.15)} KM/H`, 0, -height * 0.095);
+
+      // 油箱蓋
+      if (!state.detachedFlags.part3) {
+        ctx.fillStyle = '#0891b2';
+        ctx.beginPath();
+        ctx.ellipse(0, height * 0.06, width * 0.13, height * 0.09, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.arc(0, height * 0.04, 14, 0, Math.PI * 2); ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawSteeringWheel(cx, cy, radius, angle, accentColor, spokes, hasBadge) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = Math.max(14, radius * 0.16);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, -Math.PI * 0.62, -Math.PI * 0.38);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = Math.max(10, radius * 0.12);
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.85, 0); ctx.lineTo(radius * 0.85, 0);
+      ctx.moveTo(0, 0); ctx.lineTo(0, radius * 0.85);
+      if (spokes === 4) {
+        ctx.moveTo(-radius * 0.55, radius * 0.65); ctx.lineTo(0, 0);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (hasBadge) {
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawDialGauge(cx, cy, r, needleAngle, color) {
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(Math.PI * 0.8 + needleAngle) * (r * 0.78), cy + Math.sin(Math.PI * 0.8 + needleAngle) * (r * 0.78));
+      ctx.stroke();
+    }
+
+    function drawWiperBlade(pivotX, pivotY, length, angle) {
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(angle);
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -length);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 繪製撞車甩出嘅零件與提示字樣
+    function drawEjectedParts() {
+      state.ejectedParts.forEach(part => {
+        ctx.save();
+        ctx.translate(part.x, part.y);
+
+        ctx.save();
+        ctx.rotate(part.rot);
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-22, -16, 44, 32, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.font = 'bold 14px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.shadowColor = '#000';
+        ctx.shadowBlur = 6;
+        ctx.fillText(`💥 ${part.label}`, 0, -26);
+        ctx.restore();
+      });
+    }
+
+    // --- 10. 主遊戲循環 ---
+    function gameLoop(timestamp) {
+      if (!state.lastTime) state.lastTime = timestamp;
+      const dt = Math.min(0.05, Math.max(0.001, (timestamp - state.lastTime) / 1000));
+      state.lastTime = timestamp;
+
+      update(dt);
+      draw();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // 初始化預選車輛高亮並啟動渲染循環
+    window.selectVehicle('bus');
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
