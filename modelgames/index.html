@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>小遊戲樂園 - 選擇你的遊戲</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts 繁體中文字型 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Noto Sans TC', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 浮動呼吸動畫 */
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+
+        .float-anim {
+            animation: floatSlow 3.2s ease-in-out infinite;
+        }
+
+        .float-anim-delay {
+            animation: floatSlow 3.6s ease-in-out 0.8s infinite;
+        }
+
+        /* 卡片懸停與點擊立體回饋 */
+        .game-card {
+            transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+        }
+        .game-card:hover {
+            transform: translateY(-6px);
+        }
+        .game-card:active {
+            transform: scale(0.98);
+        }
+    </style>
+</head>
+<body class="min-h-[100dvh] w-full bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white flex flex-col items-center justify-between p-4 sm:p-8 overflow-x-hidden">
+
+    <!-- 背景裝飾光暈 -->
+    <div class="fixed inset-0 pointer-events-none overflow-hidden">
+        <div class="absolute -top-24 -left-24 w-72 h-72 bg-pink-500/20 rounded-full blur-3xl"></div>
+        <div class="absolute -bottom-24 -right-24 w-80 h-80 bg-cyan-500/20 rounded-full blur-3xl"></div>
+    </div>
+
+    <!-- 頂部歡迎標題區 -->
+    <header class="relative z-10 text-center mt-4 sm:mt-8 mb-6 max-w-2xl">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-bold text-cyan-300 mb-3 backdrop-blur-sm">
+            <span>🕹️ MINI GAME ARCADE</span>
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-black tracking-tight bg-gradient-to-r from-pink-300 via-amber-200 to-cyan-300 bg-clip-text text-transparent drop-shadow-sm">
+            歡迎來到小遊戲樂園
+        </h1>
+        <p class="text-slate-300 text-sm sm:text-base font-medium mt-2.5">
+            請選擇你想遊玩嘅遊戲，點擊下方卡片即可立即開始！
+        </p>
+    </header>
+
+    <!-- 中央兩大遊戲選擇卡片區 -->
+    <main class="relative z-10 w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6 my-auto">
+
+        <!-- 遊戲一：麻糬小精靈 Mochi Pet v3.0 -->
+        <a href="Games/gameA.html" class="game-card group relative rounded-3xl bg-gradient-to-b from-rose-50 to-amber-50 p-6 sm:p-7 text-slate-800 shadow-2xl border-4 border-pink-200/90 flex flex-col justify-between overflow-hidden">
+            <!-- 裝飾背景圓圈 -->
+            <div class="absolute -right-8 -top-8 w-36 h-36 bg-pink-200/50 rounded-full pointer-events-none"></div>
+
+            <div>
+                <!-- 版本與類型標籤 -->
+                <div class="flex items-center justify-between mb-4">
+                    <span class="px-3 py-1 rounded-full bg-pink-500 text-white text-xs font-black tracking-wide shadow-sm">
+                        💖 療癒養成
+                    </span>
+                    <span class="text-xs font-bold text-pink-600 bg-pink-100 px-2.5 py-1 rounded-full">
+                        v3.0 雙語版
+                    </span>
+                </div>
+
+                <!-- 自訂可愛麻糬 SVG 封面插畫 -->
+                <div class="w-32 h-32 mx-auto my-3 float-anim flex items-center justify-center">
+                    <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                        <!-- 頭頂嫩芽 -->
+                        <path d="M100,55 Q100,32 118,28 Q112,48 100,55 Z" fill="#4ade80" stroke="#16a34a" stroke-width="3.5"/>
+                        <path d="M100,55 Q95,38 80,36 Q88,50 100,55 Z" fill="#86efac" stroke="#16a34a" stroke-width="3.5"/>
+                        <!-- 軟綿麻糬身體 -->
+                        <path d="M40,145 C35,95 60,55 100,55 C140,55 165,95 160,145 C157,172 135,178 100,178 C65,178 43,172 40,145 Z" fill="#ffffff" stroke="#f472b6" stroke-width="4.5"/>
+                        <!-- 腮紅 -->
+                        <ellipse cx="66" cy="124" rx="11" ry="6" fill="#fda4af" opacity="0.8"/>
+                        <ellipse cx="134" cy="124" rx="11" ry="6" fill="#fda4af" opacity="0.8"/>
+                        <!-- 閃亮大眼 -->
+                        <circle cx="80" cy="112" r="7" fill="#1e293b"/>
+                        <circle cx="82" cy="110" r="2.5" fill="#ffffff"/>
+                        <circle cx="120" cy="112" r="7" fill="#1e293b"/>
+                        <circle cx="122" cy="110" r="2.5" fill="#ffffff"/>
+                        <!-- 微笑貓嘴 -->
+                        <path d="M90,123 Q95,129 100,123 Q105,129 110,123" fill="none" stroke="#1e293b" stroke-width="3.5" stroke-linecap="round"/>
+                    </svg>
+                </div>
+
+                <!-- 遊戲標題與簡介 -->
+                <h2 class="text-2xl font-black text-slate-800 text-center mt-2">
+                    麻糬小精靈
+                </h2>
+                <p class="text-xs font-bold text-pink-500 text-center mb-3">
+                    Mochi Pet v3.0
+                </p>
+                <p class="text-xs sm:text-sm text-slate-600 text-center leading-relaxed mb-6">
+                    領養專屬你嘅軟綿麻糬！餵飯團、拋波波、玩過三關，解鎖全部 <span class="font-bold text-pink-600">20 種進化形態</span> 與隱藏分支。
+                </p>
+            </div>
+
+            <!-- 進入遊戲按鈕 -->
+            <div class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 group-hover:from-pink-600 group-hover:to-rose-600 text-white font-black text-center text-base shadow-lg shadow-pink-500/30 flex items-center justify-center gap-2 transition">
+                <span>🍙 開始照顧小精靈</span>
+                <svg class="w-5 h-5 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+                </svg>
+            </div>
+        </a>
+
+        <!-- 遊戲二：星際蜜蜂王 Star Galaga King v2.9 -->
+        <a href="Games/games.html" class="game-card group relative rounded-3xl bg-gradient-to-b from-slate-900 via-indigo-950 to-slate-900 p-6 sm:p-7 text-white shadow-2xl border-4 border-cyan-500/70 flex flex-col justify-between overflow-hidden">
+            <!-- 裝飾星空點綴 -->
+            <div class="absolute -right-8 -top-8 w-36 h-36 bg-cyan-500/15 rounded-full pointer-events-none"></div>
+
+            <div>
+                <!-- 版本與類型標籤 -->
+                <div class="flex items-center justify-between mb-4">
+                    <span class="px-3 py-1 rounded-full bg-cyan-500 text-slate-950 text-xs font-black tracking-wide shadow-sm">
+                        🚀 街機射擊
+                    </span>
+                    <span class="text-xs font-bold text-amber-300 bg-indigo-900/90 border border-indigo-500/50 px-2.5 py-1 rounded-full">
+                        v2.9 百關決戰版
+                    </span>
+                </div>
+
+                <!-- 自訂像素星際戰機 SVG 封面插畫 -->
+                <div class="w-32 h-32 mx-auto my-3 float-anim-delay flex items-center justify-center">
+                    <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-[0_0_15px_rgba(56,189,248,0.5)]">
+                        <!-- 推進器火焰 -->
+                        <polygon points="88,145 112,145 100,182" fill="#38bdf8"/>
+                        <polygon points="93,145 107,145 100,168" fill="#ffffff"/>
+                        <!-- 戰機主翼 -->
+                        <polygon points="100,26 118,75 168,125 168,142 118,132 118,145 82,145 82,132 32,142 32,125 82,75" fill="#f8fafc" stroke="#38bdf8" stroke-width="3" stroke-linejoin="round"/>
+                        <!-- 兩側翼尖雷射砲 -->
+                        <rect x="30" y="96" width="8" height="44" rx="2" fill="#38bdf8"/>
+                        <rect x="162" y="96" width="8" height="44" rx="2" fill="#38bdf8"/>
+                        <!-- 機翼紅色塗裝 -->
+                        <rect x="48" y="114" width="22" height="14" rx="2" fill="#f43f5e"/>
+                        <rect x="130" y="114" width="22" height="14" rx="2" fill="#f43f5e"/>
+                        <!-- 駕駛艙玻璃 -->
+                        <rect x="92" y="68" width="16" height="32" rx="6" fill="#0284c7"/>
+                        <rect x="95" y="73" width="6" height="16" rx="3" fill="#bae6fd"/>
+                        <!-- 機頭尖刺 -->
+                        <rect x="96" y="18" width="8" height="14" rx="2" fill="#f43f5e"/>
+                    </svg>
+                </div>
+
+                <!-- 遊戲標題與簡介 -->
+                <h2 class="text-2xl font-black text-white text-center mt-2">
+                    星際蜜蜂王
+                </h2>
+                <p class="text-xs font-bold text-cyan-400 text-center mb-3">
+                    Star Galaga King v2.9
+                </p>
+                <p class="text-xs sm:text-sm text-slate-300 text-center leading-relaxed mb-6">
+                    駕駛 <span class="font-bold text-amber-300">1·2·3 號直線合體戰機</span> 迎戰星際蜂群！挑戰每 15 關蜂皇母艦與第 100 關終極太空堡壘。
+                </p>
+            </div>
+
+            <!-- 進入遊戲按鈕 -->
+            <div class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 group-hover:from-cyan-400 group-hover:to-blue-500 text-white font-black text-center text-base shadow-lg shadow-cyan-500/30 flex items-center justify-center gap-2 transition">
+                <span>🔥 立即升空出擊</span>
+                <svg class="w-5 h-5 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+                </svg>
+            </div>
+        </a>
+
+    </main>
+
+    <!-- 底部頁尾提示 -->
+    <footer class="relative z-10 text-center mt-8 mb-2 text-xs text-slate-400">
+        <p>支援手機觸控與電腦瀏覽器遊玩 • 祝你玩得開心！</p>
+    </footer>
+
+</body>
+</html>
