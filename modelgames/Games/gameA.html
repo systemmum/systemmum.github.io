@@ -1,0 +1,2364 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#fdf2f8">
+    <!-- 動態 PWA Manifest 連結佔位符 (由 JS 自動生成並注入) -->
+    <link id="pwa-manifest-link" rel="manifest" href="">
+    <title>麻糬小精靈 - Mochi Pet v3.0</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts 圓體字型 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <!-- 載入 Tone.js 用於合成可愛音效 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        * {
+            font-family: 'Noto Sans TC', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        /* 寵物彈跳與呼吸動畫 */
+        @keyframes breathe {
+            0%, 100% { transform: scale(1, 1) translateY(0); }
+            50% { transform: scale(1.06, 0.94) translateY(4px); }
+        }
+
+        @keyframes jump {
+            0%, 100% { transform: translateY(0) scale(1, 1); }
+            30% { transform: translateY(-35px) scale(0.92, 1.08); }
+            50% { transform: translateY(-40px) scale(0.95, 1.05); }
+            80% { transform: translateY(0) scale(1.12, 0.88); }
+        }
+
+        @keyframes eat {
+            0%, 100% { transform: scale(1, 1); }
+            25% { transform: scale(1.15, 0.85); }
+            50% { transform: scale(0.9, 1.1); }
+            75% { transform: scale(1.1, 0.9); }
+        }
+
+        @keyframes shiver {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-3px); }
+            75% { transform: translateX(3px); }
+        }
+
+        /* 食物飛入口中動畫 */
+        @keyframes foodFlyIn {
+            0% { opacity: 0; transform: translate(0, 90px) scale(1.4) rotate(-25deg); }
+            40% { opacity: 1; transform: translate(0, 30px) scale(1.2) rotate(10deg); }
+            85% { opacity: 1; transform: translate(0, 0px) scale(0.6) rotate(0deg); }
+            100% { opacity: 0; transform: translate(0, -10px) scale(0.1); }
+        }
+
+        @keyframes sleepFloat {
+            0% { opacity: 0; transform: translate(0, 0) scale(0.5); }
+            50% { opacity: 1; transform: translate(15px, -25px) scale(1); }
+            100% { opacity: 0; transform: translate(30px, -50px) scale(1.2); }
+        }
+
+        @keyframes particlePop {
+            0% { opacity: 1; transform: translate(0, 0) scale(0.6); }
+            100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(1.3); }
+        }
+
+        .pet-idle {
+            animation: breathe 2.4s ease-in-out infinite;
+            transform-origin: bottom center;
+        }
+
+        .pet-sick {
+            animation: shiver 0.4s ease-in-out infinite;
+            transform-origin: bottom center;
+        }
+
+        .pet-jump {
+            animation: jump 0.65s ease-out;
+            transform-origin: bottom center;
+        }
+
+        .pet-eat {
+            animation: eat 0.5s ease-in-out 2;
+            transform-origin: bottom center;
+        }
+
+        .food-fly {
+            position: absolute;
+            pointer-events: none;
+            animation: foodFlyIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            font-size: 2.8rem;
+            z-index: 35;
+        }
+
+        .zzz-anim {
+            animation: sleepFloat 2.5s infinite ease-in-out;
+        }
+
+        .particle {
+            position: absolute;
+            pointer-events: none;
+            animation: particlePop 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            font-size: 1.5rem;
+            z-index: 30;
+        }
+
+        /* 按鈕立體感 */
+        .btn-3d {
+            transition: all 0.1s ease;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15);
+        }
+        .btn-3d:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
+        }
+        .btn-3d:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* 睡覺模式遮罩 */
+        .night-overlay {
+            background: rgba(15, 23, 42, 0.76);
+            backdrop-filter: blur(2px);
+            transition: opacity 0.5s ease;
+        }
+    </style>
+</head>
+<body class="h-[100dvh] w-screen flex justify-center items-center bg-amber-50">
+
+    <!-- 手機主容器 -->
+    <div id="app-container" class="relative w-full max-w-md h-[100dvh] sm:h-[92dvh] sm:rounded-3xl bg-gradient-to-b from-sky-100 via-rose-50 to-amber-100 shadow-2xl flex flex-col justify-between overflow-hidden border-0 sm:border-4 border-white">
+        
+        <!-- 睡覺模式深色遮罩 -->
+        <div id="sleep-overlay" class="night-overlay absolute inset-0 z-10 pointer-events-none opacity-0 flex flex-col items-center justify-center">
+            <div id="sleep-overlay-text" class="text-yellow-200/90 text-xs sm:text-sm font-medium mt-56 bg-slate-900/70 px-4 py-1.5 rounded-full border border-yellow-200/30">
+                💤 正在充電中... 撳「叫醒」可以叫醒佢
+            </div>
+        </div>
+
+        <!-- 頂部資訊欄 -->
+        <header class="relative z-20 px-4 pt-3.5 pb-2 flex justify-between items-center bg-white/80 backdrop-blur-md border-b border-white/60">
+            <div class="flex flex-col items-start gap-0.5">
+                <span id="stage-badge" class="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-pink-200 text-pink-800">主線形態 1/12</span>
+                <button id="rename-btn" class="flex items-center gap-1 text-lg font-black text-slate-700 hover:text-pink-600 transition">
+                    <span id="pet-name-display">小麻糬</span>
+                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                </button>
+            </div>
+            
+            <!-- 等級與經驗條 -->
+            <div class="flex flex-col items-end">
+                <div class="flex items-center gap-1">
+                    <button id="lang-toggle" class="px-2 py-1 rounded-full bg-sky-100 text-sky-800 text-[11px] font-extrabold shadow-sm hover:bg-sky-200 active:scale-95 transition" title="切換語言 / Switch Language">EN</button>
+                    <button id="guide-btn" class="px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold shadow-sm hover:bg-emerald-200 active:scale-95 transition" title="玩法說明">❓ 玩法</button>
+                    <button id="dex-btn" class="px-2 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold shadow-sm hover:bg-amber-200 active:scale-95 transition" title="進化圖鑑">📖 圖鑑</button>
+                    <button id="sound-toggle" class="p-1.5 rounded-full bg-white/90 text-slate-600 text-xs shadow-sm active:scale-95 transition" title="開關音效">🔊</button>
+                    <span class="text-sm font-extrabold text-amber-600 ml-0.5">Lv.<span id="level-display">1</span></span>
+                </div>
+                <div class="w-28 h-2 bg-slate-200 rounded-full overflow-hidden mt-1.5">
+                    <div id="exp-bar" class="h-full bg-amber-400 transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 狀態數值進度條區 -->
+        <section class="relative z-20 px-4 py-2 grid grid-cols-3 gap-2 bg-white/60 backdrop-blur-sm">
+            <!-- 飽足度 -->
+            <div class="bg-white/90 p-2 rounded-2xl shadow-sm border border-orange-100">
+                <div class="flex justify-between items-center text-xs font-bold text-slate-600 mb-1">
+                    <span id="label-hunger">🍙 飽足</span>
+                    <span id="hunger-val">80%</span>
+                </div>
+                <div class="w-full h-2 bg-orange-100 rounded-full overflow-hidden">
+                    <div id="hunger-bar" class="h-full bg-orange-400 rounded-full transition-all duration-300" style="width: 80%"></div>
+                </div>
+            </div>
+
+            <!-- 心情 -->
+            <div class="bg-white/90 p-2 rounded-2xl shadow-sm border border-pink-100">
+                <div class="flex justify-between items-center text-xs font-bold text-slate-600 mb-1">
+                    <span id="label-happiness">💖 心情</span>
+                    <span id="happiness-val">80%</span>
+                </div>
+                <div class="w-full h-2 bg-pink-100 rounded-full overflow-hidden">
+                    <div id="happiness-bar" class="h-full bg-pink-400 rounded-full transition-all duration-300" style="width: 80%"></div>
+                </div>
+            </div>
+
+            <!-- 精力 -->
+            <div class="bg-white/90 p-2 rounded-2xl shadow-sm border border-sky-100">
+                <div class="flex justify-between items-center text-xs font-bold text-slate-600 mb-1">
+                    <span id="label-energy">⚡ 精力</span>
+                    <span id="energy-val">85%</span>
+                </div>
+                <div class="w-full h-2 bg-sky-100 rounded-full overflow-hidden">
+                    <div id="energy-bar" class="h-full bg-sky-400 rounded-full transition-all duration-300" style="width: 85%"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 中央互動舞台 -->
+        <main id="stage-area" class="relative flex-1 flex flex-col items-center justify-center px-4 overflow-hidden">
+            
+            <!-- 裝飾背景雲朵 -->
+            <div class="absolute top-3 left-6 text-4xl opacity-40 pointer-events-none">☁️</div>
+            <div class="absolute top-10 right-8 text-3xl opacity-30 pointer-events-none">☁️</div>
+
+            <!-- 疏於照顧蜘蛛網裝飾 (超過 24 小時未互動時顯示) -->
+            <div id="cobweb-decor" class="hidden absolute top-2 left-2 text-4xl opacity-75 pointer-events-none z-10">🕸️</div>
+            <div id="cobweb-decor-2" class="hidden absolute top-2 right-2 text-4xl opacity-75 pointer-events-none z-10">🕸️</div>
+
+            <!-- 寵物對話氣泡 (保留充足頂部間距，避免遮擋頂部狀態欄) -->
+            <div id="speech-bubble" class="relative z-20 mt-4 mb-3 bg-white px-4 py-2 rounded-2xl shadow-md border-2 border-pink-200 text-slate-700 font-bold text-xs sm:text-sm text-center max-w-[88%] transition-all duration-300 transform">
+                <span id="speech-text">哈囉！今日天氣好好呀～</span>
+                <!-- 氣泡小三角 -->
+                <div class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3.5 h-3.5 bg-white border-b-2 border-r-2 border-pink-200 rotate-45"></div>
+            </div>
+
+            <!-- 睡覺 Zzz 特效 -->
+            <div id="zzz-container" class="hidden absolute top-1/4 right-1/4 z-20 pointer-events-none">
+                <span class="zzz-anim inline-block text-2xl font-black text-yellow-200" style="animation-delay: 0s;">Z</span>
+                <span class="zzz-anim inline-block text-xl font-black text-yellow-200" style="animation-delay: 0.8s;">z</span>
+                <span class="zzz-anim inline-block text-lg font-black text-yellow-200" style="animation-delay: 1.6s;">z</span>
+            </div>
+
+            <!-- 玩耍小遊戲彈跳波波 (平時隱藏) -->
+            <button id="toy-ball" class="hidden absolute z-30 w-16 h-16 rounded-full bg-gradient-to-tr from-rose-500 to-amber-400 shadow-xl border-4 border-white flex items-center justify-center text-3xl cursor-pointer transition-transform active:scale-90 animate-bounce">
+                ⚽
+            </button>
+
+            <!-- 寵物本體 SVG 容器 (可點擊撫摸) -->
+            <div id="pet-wrapper" class="relative z-20 cursor-pointer flex flex-col items-center justify-center mt-1">
+                <div id="pet-svg-container" class="w-44 h-44 sm:w-52 sm:h-52 pet-idle flex items-center justify-center">
+                    <!-- SVG 動態渲染區 -->
+                </div>
+                <!-- 地板陰影 -->
+                <div class="w-32 h-4 bg-black/10 rounded-full -mt-2 blur-[2px]"></div>
+                <!-- 今日摸頭剩餘次數提示膠囊 (上限 30 次) -->
+                <div id="pat-counter-pill" class="mt-1.5 px-2.5 py-0.5 rounded-full bg-white/75 text-[10px] font-bold text-pink-600 shadow-sm border border-pink-100">
+                    💕 今日摸頭經驗：0 / 30
+                </div>
+            </div>
+
+            <!-- 便便區 (當有便便時顯示) -->
+            <div id="poop-container" class="absolute bottom-5 left-0 right-0 flex justify-around px-8 z-20 pointer-events-none">
+                <!-- 便便圖示動態加入 -->
+            </div>
+
+            <!-- 地板草地裝飾 -->
+            <div class="absolute bottom-0 inset-x-0 h-12 bg-gradient-to-t from-emerald-200/75 to-transparent pointer-events-none"></div>
+        </main>
+
+        <!-- 底部操作按鈕區 (6個互動指令) -->
+        <footer class="relative z-20 p-2.5 bg-white/90 backdrop-blur-md border-t border-white rounded-t-3xl shadow-inner">
+            <div class="grid grid-cols-6 gap-1">
+                <!-- 餵食 -->
+                <button id="btn-feed" class="btn-3d flex flex-col items-center justify-center py-2 px-0.5 rounded-2xl bg-orange-400 text-white font-bold">
+                    <span class="text-lg sm:text-xl mb-0.5">🍙</span>
+                    <span id="feed-btn-text" class="text-[10px] sm:text-xs">餵食</span>
+                </button>
+
+                <!-- 拋波波 -->
+                <button id="btn-play" class="btn-3d flex flex-col items-center justify-center py-2 px-0.5 rounded-2xl bg-pink-400 text-white font-bold">
+                    <span class="text-lg sm:text-xl mb-0.5">🎾</span>
+                    <span id="play-btn-text" class="text-[10px] sm:text-xs">拋波</span>
+                </button>
+
+                <!-- 過三關小遊戲 -->
+                <button id="btn-ttt" class="btn-3d flex flex-col items-center justify-center py-2 px-0.5 rounded-2xl bg-purple-500 text-white font-bold">
+                    <span class="text-lg sm:text-xl mb-0.5">⭕</span>
+                    <span id="ttt-btn-text" class="text-[10px] sm:text-xs">過三關</span>
+                </button>
+
+                <!-- 瞓覺 -->
+                <button id="btn-sleep" class="btn-3d flex flex-col items-center justify-center py-2 px-0.5 rounded-2xl bg-indigo-400 text-white font-bold">
+                    <span id="sleep-btn-icon" class="text-lg sm:text-xl mb-0.5">🛏️</span>
+                    <span id="sleep-btn-text" class="text-[10px] sm:text-xs">瞓覺</span>
+                </button>
+
+                <!-- 清潔 -->
+                <button id="btn-clean" class="btn-3d relative flex flex-col items-center justify-center py-2 px-0.5 rounded-2xl bg-teal-400 text-white font-bold">
+                    <span id="poop-badge" class="hidden absolute -top-1.5 -right-1 w-4 h-4 bg-red-500 text-white text-[9px] rounded-full flex items-center justify-center border border-white animate-bounce">1</span>
+                    <span class="text-lg sm:text-xl mb-0.5">🧹</span>
+                    <span id="clean-btn-text" class="text-[10px] sm:text-xs">清潔</span>
+                </button>
+
+                <!-- 餵藥 -->
+                <button id="btn-med" class="btn-3d relative flex flex-col items-center justify-center py-2 px-0.5 rounded-2xl bg-rose-500 text-white font-bold">
+                    <span id="sick-badge" class="hidden absolute -top-1.5 -right-1 w-4 h-4 bg-amber-400 text-slate-900 font-black text-[10px] rounded-full flex items-center justify-center border border-white animate-ping">!</span>
+                    <span id="sick-badge-static" class="hidden absolute -top-1.5 -right-1 w-4 h-4 bg-amber-400 text-slate-900 font-black text-[10px] rounded-full flex items-center justify-center border border-white">!</span>
+                    <span class="text-lg sm:text-xl mb-0.5">💊</span>
+                    <span id="med-btn-text" class="text-[10px] sm:text-xs">餵藥</span>
+                </button>
+            </div>
+        </footer>
+
+        <!-- ⭕❌ 過三關小遊戲彈窗 -->
+        <div id="ttt-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-gradient-to-b from-purple-50 to-white rounded-3xl p-5 w-full max-w-xs shadow-2xl border-4 border-purple-200 text-center">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 id="ttt-title" class="text-lg font-black text-purple-800">⭕❌ 同麻糬過三關</h2>
+                    <button id="ttt-close-btn" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center hover:bg-slate-200">✕</button>
+                </div>
+                <p id="ttt-status" class="text-xs font-bold text-purple-600 bg-purple-100/80 py-1.5 px-3 rounded-full mb-3">
+                    你係 ⭕，小麻糬係 ❌，到你行先！
+                </p>
+
+                <!-- 3x3 棋盤 -->
+                <div id="ttt-board" class="grid grid-cols-3 gap-2 bg-purple-200 p-2.5 rounded-2xl mb-4 shadow-inner">
+                    <button data-idx="0" class="ttt-cell h-20 bg-white rounded-xl text-3xl font-black flex items-center justify-center shadow-sm active:scale-95 transition"></button>
+                    <button data-idx="1" class="ttt-cell h-20 bg-white rounded-xl text-3xl font-black flex items-center justify-center shadow-sm active:scale-95 transition"></button>
+                    <button data-idx="2" class="ttt-cell h-20 bg-white rounded-xl text-3xl font-black flex items-center justify-center shadow-sm active:scale-95 transition"></button>
+                    <button data-idx="3" class="ttt-cell h-20 bg-white rounded-xl text-3xl font-black flex items-center justify-center shadow-sm active:scale-95 transition"></button>
+                    <button data-idx="4" class="ttt-cell h-20 bg-white rounded-xl text-3xl font-black flex items-center justify-center shadow-sm active:scale-95 transition"></button>
+                    <button data-idx="5" class="ttt-cell h-20 bg-white rounded-xl text-3xl font-black flex items-center justify-center shadow-sm active:scale-95 transition"></button>
+                    <button data-idx="6" class="ttt-cell h-20 bg-white rounded-xl text-3xl font-black flex items-center justify-center shadow-sm active:scale-95 transition"></button>
+                    <button data-idx="7" class="ttt-cell h-20 bg-white rounded-xl text-3xl font-black flex items-center justify-center shadow-sm active:scale-95 transition"></button>
+                    <button data-idx="8" class="ttt-cell h-20 bg-white rounded-xl text-3xl font-black flex items-center justify-center shadow-sm active:scale-95 transition"></button>
+                </div>
+
+                <div class="flex items-center justify-between text-[11px] font-bold text-slate-500 mb-3 px-1">
+                    <span id="ttt-count-label">已對戰局數：0 局</span>
+                    <span id="ttt-reward-hint">勝出 +35 EXP</span>
+                </div>
+
+                <button id="ttt-restart-btn" class="w-full py-2.5 rounded-xl bg-purple-500 text-white font-bold text-sm shadow-md active:scale-95 transition">
+                    🔄 再玩一局
+                </button>
+            </div>
+        </div>
+
+        <!-- 改名與歡迎彈窗 -->
+        <div id="name-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl p-6 w-full max-w-xs shadow-2xl border-4 border-pink-100 text-center">
+                <div class="text-4xl mb-2">🥚✨</div>
+                <h2 id="modal-title" class="text-xl font-black text-slate-800 mb-1">領養你嘅小精靈！</h2>
+                <p id="modal-desc" class="text-xs text-slate-500 mb-4">幫呢隻得意麻糬改個名啦：</p>
+                <input id="pet-name-input" type="text" maxlength="10" placeholder="例如：波波、糯米糍..." class="w-full px-4 py-2.5 rounded-xl border-2 border-pink-200 focus:border-pink-400 focus:outline-none text-center font-bold text-slate-700 mb-4">
+                <div class="flex gap-2">
+                    <button id="modal-cancel-btn" class="hidden flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-sm">取消</button>
+                    <button id="modal-confirm-btn" class="flex-1 py-2.5 rounded-xl bg-pink-500 text-white font-bold text-sm shadow-md">確定</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 進化通知彈窗 -->
+        <div id="evo-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-gradient-to-b from-amber-50 to-white rounded-3xl p-6 w-full max-w-xs shadow-2xl border-4 border-amber-300 text-center">
+                <div class="text-4xl mb-2 animate-bounce">🎉🌟🎉</div>
+                <h2 id="evo-title" class="text-xl font-black text-amber-600 mb-1">恭喜！進化成功！</h2>
+                <div id="evo-preview-svg" class="w-24 h-24 mx-auto my-2"></div>
+                <p id="evo-desc" class="text-sm text-slate-600 font-medium mb-4">你嘅寵物已經長大咗啦！</p>
+                <button id="evo-close-btn" class="w-full py-2.5 rounded-xl bg-amber-400 text-white font-bold text-sm shadow-md">太好啦！</button>
+            </div>
+        </div>
+
+        <!-- 二十形態進化圖鑑彈窗 -->
+        <div id="dex-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl p-5 w-full max-w-sm max-h-[84dvh] flex flex-col shadow-2xl border-4 border-amber-200">
+                <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-100">
+                    <div>
+                        <h2 id="dex-title" class="text-lg font-black text-slate-800">📖 麻糬二十形態圖鑑</h2>
+                        <p id="dex-progress" class="text-xs text-amber-600 font-bold">已解鎖：1 / 20</p>
+                    </div>
+                    <button id="dex-close-btn" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center">✕</button>
+                </div>
+                <div id="dex-grid" class="grid grid-cols-2 gap-2.5 overflow-y-auto pr-1 flex-1">
+                    <!-- 動態生成 12 個主線形態 + 8 個隱藏分支形態卡片 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- ❓ 遊戲玩法簡介彈窗 -->
+        <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl p-5 w-full max-w-sm max-h-[84dvh] flex flex-col shadow-2xl border-4 border-emerald-200">
+                <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-100">
+                    <h2 id="guide-title" class="text-lg font-black text-slate-800">❓ 麻糬小精靈玩法簡介</h2>
+                    <button id="guide-close-btn" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center hover:bg-slate-200">✕</button>
+                </div>
+                <div id="guide-content" class="overflow-y-auto pr-1 flex-1 space-y-3 text-left text-xs text-slate-600 leading-relaxed">
+                    <!-- 動態生成中英文玩法介紹 -->
+                </div>
+                <button id="guide-ok-btn" class="mt-3 w-full py-2.5 rounded-xl bg-emerald-500 text-white font-bold text-sm shadow-md active:scale-95 transition">
+                    明白晒，開始玩！
+                </button>
+            </div>
+        </div>
+
+        <!-- 72小時離家出走 / 告別信彈窗 -->
+        <div id="farewell-modal" class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl p-6 w-full max-w-xs shadow-2xl border-4 border-slate-300 text-center">
+                <div class="text-5xl mb-2 animate-pulse">👻✉️</div>
+                <h2 id="farewell-title" class="text-xl font-black text-slate-800 mb-1">佢已經離開咗...</h2>
+                <p id="farewell-desc" class="text-xs text-slate-600 leading-relaxed mb-4 bg-slate-50 p-3 rounded-2xl border border-slate-200 text-left">
+                    因為超過三日無返嚟照顧，小麻糬留低一封告別信，化作小幽靈去尋找新嘅主人啦...
+                </p>
+                <button id="reincarnate-btn" class="w-full py-3 rounded-xl bg-pink-500 text-white font-bold text-sm shadow-md active:scale-95 transition">
+                    🥚 重新領養新嘅蛋 (保留圖鑑)
+                </button>
+            </div>
+        </div>
+
+        <!-- 📲 Chrome Android 自動彈出「安裝至桌面」提示彈窗 (無常駐按鈕，僅於可安裝時自動彈出) -->
+        <div id="pwa-install-modal" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+            <div class="bg-white rounded-3xl p-5 w-full max-w-xs shadow-2xl border-4 border-pink-200 text-center transform transition-all">
+                <div class="w-16 h-16 mx-auto mb-2.5 rounded-2xl bg-gradient-to-br from-pink-100 to-amber-100 border-2 border-pink-200 flex items-center justify-center shadow-inner text-4xl">
+                    🍡
+                </div>
+                <h2 id="pwa-install-title" class="text-lg font-black text-slate-800 mb-1">安裝「麻糬小精靈」至桌面？</h2>
+                <p id="pwa-install-desc" class="text-xs text-slate-500 leading-relaxed mb-4">
+                    加到手機主畫面後，可以全螢幕隨時打開照顧你嘅小麻糬，好似原生 App 咁方便！
+                </p>
+                <div class="flex gap-2">
+                    <button id="pwa-install-dismiss" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs sm:text-sm hover:bg-slate-200 active:scale-95 transition">
+                        遲啲先
+                    </button>
+                    <button id="pwa-install-accept" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-pink-500 to-amber-500 text-white font-bold text-xs sm:text-sm shadow-md active:scale-95 transition">
+                        📲 立即安裝
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // ==========================================
+        // 0. Chrome Android PWA 安裝至桌面功能 (自動彈窗，無常駐按鈕)
+        // ==========================================
+        let deferredInstallPrompt = null;
+        const PWA_DISMISSED_KEY = 'mochi_pet_pwa_dismissed_at';
+
+        (function initPWAInstallSupport() {
+            try {
+                // 1. 動態繪製 512x512 App 桌面圖示 (Canvas 轉 PNG Data URL)
+                const iconCanvas = document.createElement('canvas');
+                iconCanvas.width = 512;
+                iconCanvas.height = 512;
+                const ctx = iconCanvas.getContext('2d');
+                if (ctx) {
+                    // 粉嫩漸層背景
+                    const grad = ctx.createLinearGradient(0, 0, 512, 512);
+                    grad.addColorStop(0, '#fbcfe8');
+                    grad.addColorStop(1, '#fef08a');
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, 512, 512);
+
+                    // 麻糬身體
+                    ctx.beginPath();
+                    ctx.arc(256, 285, 145, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fill();
+                    ctx.lineWidth = 14;
+                    ctx.strokeStyle = '#f472b6';
+                    ctx.stroke();
+
+                    // 頭頂小綠芽
+                    ctx.beginPath();
+                    ctx.ellipse(275, 125, 32, 16, -0.4, 0, Math.PI * 2);
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fill();
+
+                    // 腮紅
+                    ctx.fillStyle = 'rgba(253, 164, 175, 0.75)';
+                    ctx.beginPath();
+                    ctx.ellipse(175, 305, 24, 13, 0, 0, Math.PI * 2);
+                    ctx.ellipse(337, 305, 24, 13, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 眼睛
+                    ctx.fillStyle = '#1e293b';
+                    ctx.beginPath();
+                    ctx.arc(210, 275, 16, 0, Math.PI * 2);
+                    ctx.arc(302, 275, 16, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 可愛貓嘴
+                    ctx.beginPath();
+                    ctx.arc(244, 305, 12, 0, Math.PI, false);
+                    ctx.arc(268, 305, 12, 0, Math.PI, false);
+                    ctx.lineWidth = 9;
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.stroke();
+                }
+                const iconDataUrl = iconCanvas.toDataURL('image/png');
+
+                // 2. 動態生成 Web App Manifest Blob (讓單一 HTML 檔案亦符合 Chrome Android 安裝條件)
+                const manifestObj = {
+                    name: '麻糬小精靈 - Mochi Pet',
+                    short_name: '麻糬小精靈',
+                    description: '可愛治癒系電子寵物養成遊戲',
+                    start_url: window.location.href,
+                    scope: './',
+                    display: 'standalone',
+                    orientation: 'portrait',
+                    background_color: '#fdf2f8',
+                    theme_color: '#fdf2f8',
+                    icons: [
+                        {
+                            src: iconDataUrl,
+                            sizes: '512x512',
+                            type: 'image/png',
+                            purpose: 'any maskable'
+                        }
+                    ]
+                };
+                const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+                const manifestUrl = URL.createObjectURL(manifestBlob);
+                const manifestLink = document.getElementById('pwa-manifest-link');
+                if (manifestLink) {
+                    manifestLink.href = manifestUrl;
+                }
+
+                // 3. 註冊輕量 Service Worker (Chrome Android 觸發 beforeinstallprompt 嘅必要條件之一)
+                if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                    const swCode = `
+                        self.addEventListener('install', (e) => self.skipWaiting());
+                        self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+                        self.addEventListener('fetch', (e) => {});
+                    `;
+                    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                    const swUrl = URL.createObjectURL(swBlob);
+                    navigator.serviceWorker.register(swUrl).catch(() => {
+                        // 若環境不支援 Blob SW，靜默忽略
+                    });
+                }
+            } catch (err) {
+                console.warn('PWA 初始化略過:', err);
+            }
+        })();
+
+        // 監聽 Chrome Android 嘅 beforeinstallprompt 事件
+        window.addEventListener('beforeinstallprompt', (e) => {
+            // 阻止 Chrome 預設迷你橫幅，改用我哋設計嘅遊戲彈窗詢問
+            e.preventDefault();
+            deferredInstallPrompt = e;
+
+            // 若已經係獨立 App 模式開啟，就唔再彈出
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            if (isStandalone) return;
+
+            // 檢查玩家係咪最近 3 日內啱啱撳過「遲啲先」，避免每次重新整理都煩住佢
+            const dismissedAt = parseInt(localStorage.getItem(PWA_DISMISSED_KEY) || '0', 10);
+            if (dismissedAt && (Date.now() - dismissedAt) < 3 * 24 * 60 * 60 * 1000) {
+                return;
+            }
+
+            // 延遲 1.8 秒彈出詢問（等初次領養改名彈窗或畫面載入完成後再自然彈出）
+            setTimeout(() => {
+                if (!deferredInstallPrompt) return;
+                const nameModalOpen = !document.getElementById('name-modal').classList.contains('hidden');
+                if (nameModalOpen) {
+                    // 如果改名彈窗開緊，等改名彈窗關閉後先彈出安裝詢問
+                    const waitForNameModal = setInterval(() => {
+                        if (document.getElementById('name-modal').classList.contains('hidden')) {
+                            clearInterval(waitForNameModal);
+                            if (deferredInstallPrompt) showPwaInstallModal();
+                        }
+                    }, 600);
+                } else {
+                    showPwaInstallModal();
+                }
+            }, 1800);
+        });
+
+        function showPwaInstallModal() {
+            const tr = typeof t === 'function' ? t() : null;
+            if (tr && tr.pwaTitle) {
+                document.getElementById('pwa-install-title').textContent = tr.pwaTitle;
+                document.getElementById('pwa-install-desc').textContent = tr.pwaDesc;
+                document.getElementById('pwa-install-dismiss').textContent = tr.pwaDismiss;
+                document.getElementById('pwa-install-accept').textContent = tr.pwaAccept;
+            }
+            document.getElementById('pwa-install-modal').classList.remove('hidden');
+        }
+
+        // 當成功安裝至桌面後自動隱藏彈窗並清除暫存事件
+        window.addEventListener('appinstalled', () => {
+            deferredInstallPrompt = null;
+            document.getElementById('pwa-install-modal').classList.add('hidden');
+        });
+
+        // ==========================================
+        // 1. 遊戲常數、20 形態資料、多語言字典與狀態初始化
+        // ==========================================
+        const STORAGE_KEY = 'mochi_pet_save_v3';
+        const DAY_MS = 24 * 60 * 60 * 1000;
+        const MAX_PET_EXP_24H = 30; // 摸頭次數上限提升至 30 次
+
+        // 12 個主線成長階段 (Lv.1 ~ Lv.50)
+        const STAGES = [
+            { id: 1, minLv: 1, name: '神秘蛋蛋', nameEn: 'Mystery Egg', desc: '暖笠笠嘅粉紅蛋蛋，入面好似有心跳聲！', descEn: 'A warm pink egg with a gentle heartbeat inside!' },
+            { id: 2, minLv: 2, name: '軟綿白糰子', nameEn: 'Soft White Mochi', desc: '啱啱破殼而出，頭頂長出咗兩塊翠綠小嫩芽。', descEn: 'Freshly hatched with two tiny green sprouts on top.' },
+            { id: 3, minLv: 4, name: '粉紅士多啤梨糬', nameEn: 'Strawberry Mochi', desc: '散發香甜士多啤梨香氣，頭頂戴住綠色小葉帽。', descEn: 'Smells like sweet strawberries with a leafy green cap.' },
+            { id: 4, minLv: 7, name: '抹茶紅豆大福', nameEn: 'Matcha Daifuku', desc: '茶香濃郁嘅抹茶麻糬，頭頂點綴住甜蜜紅豆粒。', descEn: 'Rich matcha mochi topped with sweet red beans.' },
+            { id: 5, minLv: 11, name: '焦糖布丁麻糬', nameEn: 'Caramel Pudding', desc: '滑溜溜嘅奶黃布丁身軀，頭頂淋滿香濃焦糖醬！', descEn: 'Wobbly custard mochi topped with rich caramel sauce!' },
+            { id: 6, minLv: 15, name: '貓耳鈴鐺小妖', nameEn: 'Cat-Ear Bell Spirit', desc: '長出精靈貓耳同金色小鈴鐺，行路會叮叮響。', descEn: 'Grew cute cat ears and a golden bell that jingles softly.' },
+            { id: 7, minLv: 20, name: '翼龍小天使', nameEn: 'Winged Angel Mochi', desc: '頭頂閃耀金色光環，擁有純白羽毛雙翼。', descEn: 'Blessed with a golden halo and pure feathered wings.' },
+            { id: 8, minLv: 25, name: '魔法師星月糬', nameEn: 'Star-Moon Mage', desc: '戴住星月尖頂魔法帽，識得變出閃亮星辰魔法。', descEn: 'Wears a star-moon wizard hat and casts sparkling spells.' },
+            { id: 9, minLv: 32, name: '銀河獨角獸糬', nameEn: 'Galaxy Unicorn', desc: '額頭閃耀夢幻彩虹螺旋角，鬃毛散發星河光芒！', descEn: 'Features a spiral rainbow horn and starry pastel mane!' },
+            { id: 10, minLv: 40, name: '太陽神鳥鳳凰糬', nameEn: 'Sun Phoenix Mochi', desc: '沐浴喺神聖金紅烈焰中，擁有華麗鳳凰羽翼。', descEn: 'Bathed in sacred golden flames with majestic phoenix wings.' },
+            { id: 11, minLv: 45, name: '彩虹雲朵精靈王', nameEn: 'Rainbow Cloud King', desc: '漂浮於七色彩虹雲端之上，掌管晴空與美夢！', descEn: 'Floats upon rainbow clouds, guardian of clear skies!' },
+            { id: 12, minLv: 50, name: '創世星辰龍神糬', nameEn: 'Genesis Star Dragon', desc: '集結宇宙星辰之力嘅終極龍神形態，散發無上神威！', descEn: 'Ultimate cosmic dragon god wielding the power of the stars!' }
+        ];
+
+        // 8 個隱藏分支形態
+        const SPECIAL_STAGES = [
+            { id: 'foodie', name: '肥嘟嘟吃貨糬', nameEn: 'Chubby Foodie', desc: '成日食飯團食到圓碌碌，頭頂仲頂住隻小飯碗！', descEn: 'Ate so many rice balls it became super round with a bowl on top!' },
+            { id: 'sporty', name: '運動健將糬', nameEn: 'Sporty Athlete', desc: '綁住熱血紅頭帶，最鍾意追住波波跑！', descEn: 'Wears a fiery red headband and loves chasing balls!' },
+            { id: 'sleepy', name: '睡衣懶蟲糬', nameEn: 'Sleepy Pajama', desc: '戴住睡帽攬住小枕頭，隨時隨地都可以瞓著。', descEn: 'Wears a nightcap with a cozy pillow, ready to nap anytime.' },
+            { id: 'gamer', name: '遊戲機宅宅糬', nameEn: 'Gamer Geek Mochi', desc: '同主人玩過三關玩上癮，戴住耳機變身電競高手！', descEn: 'Hooked on Tic-Tac-Toe with you, wearing a pro gaming headset!' },
+            { id: 'royal', name: '皇家貴族王子糬', nameEn: 'Royal Noble Mochi', desc: 'Lv.10 以上且飽足心情極高，華麗變身成皇室小王子！', descEn: 'Reached Lv.10+ with peak care, becoming a noble royal prince!' },
+            { id: 'bad', name: '不良壞蛋麻糬', nameEn: 'Delinquent Mochi', desc: '超過兩日無照顧而黑化，戴上黑超耍帥嘅叛逆形態。', descEn: 'Turned rebellious with cool shades after 48 hours of neglect.' },
+            { id: 'poop', name: '黃金便便麻糬', nameEn: 'Golden Poop Mochi', desc: '積滿便便太耐無清潔，竟然同便便融為一體啦！', descEn: 'Left uncleaned for too long and merged into a golden poop!' },
+            { id: 'ghost', name: '離家出走小幽靈', nameEn: 'Runaway Ghost', desc: '超過三日無照顧，留低告別信化作小幽靈飛走咗。', descEn: 'Left a farewell letter and drifted away after 72 hours.' }
+        ];
+
+        const I18N = {
+            zh: {
+                langBtn: 'EN',
+                guideBtn: '❓ 玩法',
+                dexBtn: '📖 圖鑑',
+                guideTitle: '❓ 麻糬小精靈玩法簡介',
+                guideOkBtn: '明白晒，開始玩！',
+                guideHtml: `
+                    <div class="bg-emerald-50/80 p-3 rounded-2xl border border-emerald-100">
+                        <p class="font-bold text-emerald-800 mb-1">🌟 遊戲目標</p>
+                        <p>透過日常細心照顧同互動，將一粒神秘蛋培育成終極神獸，解鎖全部 <span class="font-bold text-amber-600">20 種進化形態</span>（12 個主線階段＋8 種隱藏分支）！</p>
+                    </div>
+                    <div class="bg-amber-50/70 p-3 rounded-2xl border border-amber-100 space-y-1.5">
+                        <p class="font-bold text-amber-800">🎮 六大日常照顧操作</p>
+                        <p><span class="font-bold text-slate-800">🍙 餵食：</span>補充飽足度與經驗值；餵得太飽有機會進化成肥嘟嘟「吃貨糬」。</p>
+                        <p><span class="font-bold text-slate-800">🎾 拋波：</span>連撳足球 3 下接波波，提升心情並可解鎖「運動健將糬」。</p>
+                        <p><span class="font-bold text-slate-800">⭕ 過三關：</span>同小精靈捉棋對戰！贏咗可獲 +35 EXP，玩夠 5 局解鎖「遊戲機宅宅糬」。</p>
+                        <p><span class="font-bold text-slate-800">🛏️ 瞓覺：</span>精力不足時幫佢關燈充電，經常瞓覺可解鎖「睡衣懶蟲糬」。</p>
+                        <p><span class="font-bold text-slate-800">🧹 清潔：</span>積滿 3 嚿便便太耐唔清，小精靈會變身成爆笑嘅<span class="font-bold text-amber-700">「💩 黃金便便麻糬」</span>！再撳清潔幫佢洗白白就會變返原形。</p>
+                        <p><span class="font-bold text-slate-800">💊 餵藥：</span>環境太污糟或太餓太攰會發燒感冒，記得即刻餵藥幫佢退燒康復！</p>
+                    </div>
+                    <div class="bg-pink-50/70 p-3 rounded-2xl border border-pink-100 space-y-1.5">
+                        <p class="font-bold text-pink-800">✨ 隱藏秘訣與真實牽掛</p>
+                        <p><span class="font-bold text-slate-800">💕 摸頭升呢：</span>直接點擊小精靈摸頭，每次 +10 EXP（每 24 小時最多 30 次）。</p>
+                        <p><span class="font-bold text-slate-800">😈 三日黑化機制：</span>超過兩日無照顧會黑化成戴黑超嘅「不良壞蛋麻糬」；超過三日唔理更會離家出走化身「小幽靈」，需重新領養新蛋。</p>
+                    </div>
+                `,
+                hunger: '🍙 飽足',
+                happiness: '💖 心情',
+                energy: '⚡ 精力',
+                feed: '餵食',
+                play: '拋波',
+                ttt: '過三關',
+                sleep: '瞓覺',
+                wake: '叫醒',
+                clean: '清潔',
+                med: '餵藥',
+                sleepOverlay: '💤 正在充電中... 撳「叫醒」可以叫醒佢',
+                evoTitle: '恭喜！進化成功！',
+                evoBtn: '太好啦！',
+                dexTitle: '📖 麻糬二十形態圖鑑',
+                farewellTitle: '佢已經離開咗...',
+                farewellDesc: '因為超過三日無返嚟照顧，小麻糬留低一封告別信，化作小幽靈去尋找新嘅主人啦...',
+                reincarnateBtn: '🥚 重新領養新嘅蛋 (保留圖鑑)',
+                defaultName: '小麻糬',
+                patCounter: (c, max) => `💕 今日摸頭經驗：${c} / ${max}`,
+                stageGhost: '離家出走中',
+                stagePoop: '💩 隱藏變身',
+                stageBad: '😈 黑化叛逆',
+                stageSpecial: '🌟 隱藏分支',
+                stageMain: (s) => `主線形態 ${s}/12`,
+                evoSpecialMsg: (name) => `因為你獨特嘅照顧習慣，小精靈進化成隱藏形態「${name}」！`,
+                evoMainMsg: (name) => `你嘅寵物已經進化成「${name}」啦！`,
+                sleepHint: 'Zzz... 佢瞓得好香甜，唔好嘈醒佢啦～',
+                petMax: '今日 30 次摸頭經驗已經儲滿啦！聽日再繼續錫我～',
+                petLeft: (r) => `好舒服呀～ 今日仲有 ${r} 次摸頭升呢機會！`,
+                petOver: '嘿嘿，雖然今日經驗滿咗，但都好鍾意你摸我！',
+                feedSleeping: '瞓緊覺點食飯團呀～ 叫醒佢先啦！',
+                sickRefuse: '唔舒服無胃口同無力玩... 快啲撳「💊 餵藥」救我！',
+                feedFull: '已經食到好飽好飽啦，再食會變大肥豬㗎！',
+                feedYum: ['好好味呀！多謝主人！🍙', '呢個飯團好香軟呀～ 幸福！', '食飽飽充滿力量啦！✨'],
+                playSleeping: '佢瞓緊覺呀，等佢醒咗先一齊玩波波啦！',
+                playTired: '無晒精力啦... 畀佢瞓陣覺叉下電先！',
+                playStart: '快啲連撳個足球 3 下同佢拋波波！⚽',
+                playHit: (left) => `好波！仲差 ${left} 下就接實啦！`,
+                playWin: '接實啦！同主人玩波波最開心！🎉',
+                tttSleeping: '佢瞓緊覺呀，叫醒佢先一齊玩過三關啦！',
+                tttTired: '無晒精力捉棋啦... 畀佢瞓陣覺先！',
+                tttTitle: '⭕❌ 同麻糬過三關',
+                tttYourTurn: '你係 ⭕，小麻糬係 ❌，到你行先！',
+                tttThinking: '小麻糬思考中... 🤔',
+                tttWin: '🎉 你贏咗小麻糬！(+35 EXP, +15 心情)',
+                tttLose: '😈 哈哈！小麻糬贏咗呢局！(+8 EXP, +5 心情)',
+                tttDraw: '🤝 打和！大家勢均力敵！(+15 EXP, +8 心情)',
+                tttCount: (c) => `已對戰局數：${c} 局`,
+                tttReward: '勝出 +35 EXP',
+                tttRestart: '🔄 再玩一局',
+                wokeUp: '早安呀！瞓醒精神百倍！☀️',
+                cleanNone: '周圍乾乾淨淨，唔使清潔住呀！✨',
+                cleanPoopForm: '洗白白啦！終於變返原本可愛嘅樣喇～ 🫧',
+                cleanDone: '清走晒啲便便，空氣清新返晒！✨',
+                medSleeping: '瞓緊覺唔好灌藥呀，叫醒佢先餵藥啦！',
+                medHealthy: '我身體好健康呀，唔使食藥住～ 💪',
+                medCured: '雖然藥有少少苦，但食完即刻退燒精神晒！💊✨',
+                redeemed: '感受到主人嘅愛意，我決定改邪歸正變返乖啦！💖',
+                poopTransform: '救命呀！太耐無執屎，我變成一嚿黃金便便啦！！💩',
+                welcomeTitle: '領養你嘅小精靈！',
+                welcomeDesc: '幫呢隻得意麻糬改個名啦：',
+                renameTitle: '幫小精靈改名',
+                renameDesc: '輸入新名字：',
+                namePlaceholder: '例如：波波、糯米糍...',
+                cancel: '取消',
+                confirm: '確定',
+                renamed: (n) => `以後我就叫「${n}」啦！多多指教！`,
+                dexProgress: (c) => `已解鎖：${c} / 20`,
+                currentBadge: '目前形態',
+                mainTag: (id, lv) => `主線 #${id} (Lv.${lv})`,
+                lockedDesc: '繼續升級即可解鎖神秘形態！',
+                hiddenTag: '✨ 隱藏分支',
+                hiddenLockedDesc: '達成特殊照顧條件或習慣即可解鎖！',
+                poopFormChats: ['好臭呀... 快啲撳「🧹 清潔」幫我洗白白！💩', '我同便便融為一體啦... 救命呀！'],
+                sickChats: ['好頭暈發燒呀... 快啲餵我食藥啦 🤒', '流晒鼻水無晒力... 💊'],
+                badChats: ['哼！兩日無嚟搵我，我已經變壞咗喇！😎', '唔好以為幾粒飯團就可以收買我！💢'],
+                neglect1Chats: ['嗚嗚... 成日都唔見你，我以為你唔要我喇 😢', '好掛住你呀，快啲陪我玩啦...'],
+                sadChats: ['個肚仔咕咕叫，或者地下有便便呀... 🥺', '好想主人陪我玩同錫下我...'],
+                idleChats: ['哈囉！今日天氣好好呀～ ✨', '摸下我個頭可以加經驗值㗎！💕', '一齊玩過三關定拋波波好呀？🎵'],
+                pwaTitle: '安裝「麻糬小精靈」至桌面？',
+                pwaDesc: '加到手機主畫面後，可以全螢幕隨時打開照顧你嘅小麻糬，好似原生 App 咁方便！',
+                pwaDismiss: '遲啲先',
+                pwaAccept: '📲 立即安裝'
+            },
+            en: {
+                langBtn: '繁中',
+                guideBtn: '❓ Guide',
+                dexBtn: '📖 Dex',
+                guideTitle: '❓ How to Play Mochi Pet',
+                guideOkBtn: 'Got it, Let\'s Play!',
+                guideHtml: `
+                    <div class="bg-emerald-50/80 p-3 rounded-2xl border border-emerald-100">
+                        <p class="font-bold text-emerald-800 mb-1">🌟 Game Goal</p>
+                        <p>Care for and interact with your mysterious egg to evolve it into legendary forms and unlock all <span class="font-bold text-amber-600">20 evolutionary stages</span> (12 Main + 8 Hidden Branches)!</p>
+                    </div>
+                    <div class="bg-amber-50/70 p-3 rounded-2xl border border-amber-100 space-y-1.5">
+                        <p class="font-bold text-amber-800">🎮 Six Daily Care Actions</p>
+                        <p><span class="font-bold text-slate-800">🍙 Feed:</span> Restores fullness and gives EXP; frequent feeding unlocks "Chubby Foodie".</p>
+                        <p><span class="font-bold text-slate-800">🎾 Ball:</span> Tap the bouncing ball 3 times to boost mood and unlock "Sporty Athlete".</p>
+                        <p><span class="font-bold text-slate-800">⭕ XO Game:</span> Challenge Mochi to Tic-Tac-Toe! Win for +35 EXP and unlock "Gamer Geek Mochi" after 5 matches.</p>
+                        <p><span class="font-bold text-slate-800">🛏️ Sleep:</span> Turn off the lights to recharge energy and unlock "Sleepy Pajama".</p>
+                        <p><span class="font-bold text-slate-800">🧹 Clean:</span> Leaving 3 poops uncleaned for too long turns Mochi into <span class="font-bold text-amber-700">"💩 Golden Poop Mochi"</span>! Tap Clean to wash it back to normal.</p>
+                        <p><span class="font-bold text-slate-800">💊 Meds:</span> Dirty rooms or low stats cause a fever—give medicine right away to cure it!</p>
+                    </div>
+                    <div class="bg-pink-50/70 p-3 rounded-2xl border border-pink-100 space-y-1.5">
+                        <p class="font-bold text-pink-800">✨ Secret Tips & Neglect System</p>
+                        <p><span class="font-bold text-slate-800">💕 Head Pats:</span> Tap Mochi directly to pet its head for +10 EXP (up to 30 times per 24 hours).</p>
+                        <p><span class="font-bold text-slate-800">😈 3-Day Neglect:</span> 2 days without care turns Mochi into a rebellious "Delinquent"; 3 days causes it to run away as a "Ghost", starting a new egg cycle.</p>
+                    </div>
+                `,
+                hunger: '🍙 Full',
+                happiness: '💖 Mood',
+                energy: '⚡ Energy',
+                feed: 'Feed',
+                play: 'Ball',
+                ttt: 'XO Game',
+                sleep: 'Sleep',
+                wake: 'Wake',
+                clean: 'Clean',
+                med: 'Meds',
+                sleepOverlay: '💤 Recharging... Tap "Wake" to wake up',
+                evoTitle: 'Awesome! Evolved!',
+                evoBtn: 'Hooray!',
+                dexTitle: '📖 20-Form Mochi Dex',
+                farewellTitle: 'Your Mochi Left...',
+                farewellDesc: 'After 3 days without care, your Mochi left a farewell note and drifted away as a little ghost...',
+                reincarnateBtn: '🥚 Adopt New Egg (Keep Dex)',
+                defaultName: 'Mochi',
+                patCounter: (c, max) => `💕 Daily Pat EXP: ${c} / ${max}`,
+                stageGhost: 'Runaway Ghost',
+                stagePoop: '💩 Poop Form',
+                stageBad: '😈 Delinquent',
+                stageSpecial: '🌟 Hidden Form',
+                stageMain: (s) => `Main Form ${s}/12`,
+                evoSpecialMsg: (name) => `Your special care habits unlocked hidden form "${name}"!`,
+                evoMainMsg: (name) => `Your pet evolved into "${name}"!`,
+                sleepHint: 'Zzz... Sleeping soundly, shhh~',
+                petMax: 'Daily 30 pat EXP limit reached! Come back tomorrow~',
+                petLeft: (r) => `So comfy~ ${r} pat EXP chances left today!`,
+                petOver: 'Hehe, daily EXP is maxed, but I still love pats!',
+                feedSleeping: 'Can\'t eat while sleeping~ Wake me up first!',
+                sickRefuse: 'Feeling sick and dizzy... Tap "💊 Meds" to heal me!',
+                feedFull: 'I\'m super full! Any more and I\'ll roll away!',
+                feedYum: ['Yummy rice ball! Thank you! 🍙', 'So warm and tasty~ Pure bliss!', 'Full tummy, full power! ✨'],
+                playSleeping: 'Sleeping right now! Let\'s play ball when I wake up!',
+                playTired: 'Too tired to play... Let me take a nap first!',
+                playStart: 'Tap the soccer ball 3 times to play catch! ⚽',
+                playHit: (left) => `Nice kick! ${left} more tap(s) to go!`,
+                playWin: 'Caught it! Playing with you is the best! 🎉',
+                tttSleeping: 'Sleeping right now! Wake me up to play Tic-Tac-Toe!',
+                tttTired: 'Too sleepy to think... Let me rest first!',
+                tttTitle: '⭕❌ Mochi Tic-Tac-Toe',
+                tttYourTurn: 'You are ⭕, Mochi is ❌. Your turn!',
+                tttThinking: 'Mochi is thinking... 🤔',
+                tttWin: '🎉 You beat Mochi! (+35 EXP, +15 Mood)',
+                tttLose: '😈 Hehe! Mochi won this round! (+8 EXP, +5 Mood)',
+                tttDraw: '🤝 It\'s a draw! Great match! (+15 EXP, +8 Mood)',
+                tttCount: (c) => `Matches Played: ${c}`,
+                tttReward: 'Win +35 EXP',
+                tttRestart: '🔄 Play Again',
+                wokeUp: 'Good morning! Feeling fully recharged! ☀️',
+                cleanNone: 'Everything is sparkling clean already! ✨',
+                cleanPoopForm: 'All washed up! Finally back to my cute self~ 🫧',
+                cleanDone: 'All poops cleaned! Fresh air feels great! ✨',
+                medSleeping: 'Don\'t give medicine while sleeping! Wake me first!',
+                medHealthy: 'I\'m super healthy! No medicine needed~ 💪',
+                medCured: 'A bit bitter, but my fever is gone! Thank you! 💊✨',
+                redeemed: 'Feeling your love again! I\'ll be a good Mochi now! 💖',
+                poopTransform: 'Help!! Too much poop for too long, I turned into poop!! 💩',
+                welcomeTitle: 'Adopt Your Mochi!',
+                welcomeDesc: 'Give your cute new friend a name:',
+                renameTitle: 'Rename Your Mochi',
+                renameDesc: 'Enter a new name:',
+                namePlaceholder: 'e.g. Mochi, Puffy...',
+                cancel: 'Cancel',
+                confirm: 'Confirm',
+                renamed: (n) => `My name is "${n}" now! Nice to meet you!`,
+                dexProgress: (c) => `Unlocked: ${c} / 20`,
+                currentBadge: 'Current',
+                mainTag: (id, lv) => `Main #${id} (Lv.${lv})`,
+                lockedDesc: 'Keep leveling up to unlock!',
+                hiddenTag: '✨ Hidden',
+                hiddenLockedDesc: 'Achieve special care habits to unlock!',
+                poopFormChats: ['So stinky... Tap "🧹 Clean" to wash me! 💩', 'I merged with the poop... Help!!'],
+                sickChats: ['Feeling dizzy with a fever... Need meds! 🤒', 'Runny nose and no energy... 💊'],
+                badChats: ['Hmph! Left me alone for 2 days, now I\'m bad! 😎', 'Don\'t think one rice ball will win me back! 💢'],
+                neglect1Chats: ['Sniff... Haven\'t seen you all day, missed you! 😢', 'Please stay and play with me...'],
+                sadChats: ['Tummy is rumbling, or maybe there\'s poop... 🥺', 'Want some love and attention...'],
+                idleChats: ['Hello! What a lovely day~ ✨', 'Pat my head to earn EXP! 💕', 'Want to play Tic-Tac-Toe or ball? 🎵'],
+                pwaTitle: 'Install "Mochi Pet" to Home Screen?',
+                pwaDesc: 'Add to your home screen to launch full-screen anytime just like a native app!',
+                pwaDismiss: 'Not Now',
+                pwaAccept: '📲 Install'
+            }
+        };
+
+        const defaultState = {
+            name: '小麻糬',
+            lang: 'zh',
+            level: 1,
+            exp: 0,
+            stage: 1,
+            maxUnlockedStage: 1,
+            specialForm: null,
+            unlockedSpecials: [],
+            hunger: 80,
+            happiness: 80,
+            energy: 85,
+            poopCount: 0,
+            dirtyTicks: 0,
+            isPoopForm: false,
+            isSick: false,
+            isSleeping: false,
+            isDelinquent: false,
+            isGone: false,
+            neglectDays: 0,
+            feedCount: 0,
+            playCount: 0,
+            sleepCount: 0,
+            tttCount: 0,
+            petExpCount24h: 0,
+            petExpWindowStart: Date.now(),
+            lastCareTime: Date.now(),
+            lastUpdated: Date.now()
+        };
+
+        let pet = { ...defaultState };
+        let soundEnabled = true;
+        let isPlayingMiniGame = false;
+        let ballClicks = 0;
+
+        // ==========================================
+        // 2. 音效合成器 (Tone.js - 單例 PolySynth + Limiter 防止爆音)
+        // ==========================================
+        let sharedSynth = null;
+        let masterLimiter = null;
+
+        function getSynth() {
+            if (!sharedSynth && typeof Tone !== 'undefined') {
+                masterLimiter = new Tone.Limiter(-6).toDestination();
+                sharedSynth = new Tone.PolySynth(Tone.Synth, {
+                    maxPolyphony: 6,
+                    volume: -8,
+                    oscillator: { type: 'triangle' },
+                    envelope: {
+                        attack: 0.02,
+                        decay: 0.14,
+                        sustain: 0.08,
+                        release: 0.28
+                    }
+                }).connect(masterLimiter);
+            }
+            return sharedSynth;
+        }
+
+        function playTone(type) {
+            if (!soundEnabled || typeof Tone === 'undefined') return;
+            try {
+                if (Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                const synth = getSynth();
+                if (!synth) return;
+
+                const now = Tone.now() + 0.01;
+                if (type === 'pop') {
+                    synth.triggerAttackRelease('C5', '16n', now);
+                } else if (type === 'eat') {
+                    synth.triggerAttackRelease('E5', '16n', now);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.12);
+                } else if (type === 'happy') {
+                    synth.triggerAttackRelease('C5', '16n', now);
+                    synth.triggerAttackRelease('E5', '16n', now + 0.1);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.2);
+                } else if (type === 'levelup') {
+                    synth.triggerAttackRelease('C5', '16n', now);
+                    synth.triggerAttackRelease('E5', '16n', now + 0.1);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.2);
+                    synth.triggerAttackRelease('C6', '8n', now + 0.3);
+                } else if (type === 'clean') {
+                    synth.triggerAttackRelease('A5', '16n', now);
+                    synth.triggerAttackRelease('D6', '16n', now + 0.1);
+                } else if (type === 'med') {
+                    synth.triggerAttackRelease('F5', '16n', now);
+                    synth.triggerAttackRelease('A5', '16n', now + 0.12);
+                    synth.triggerAttackRelease('C6', '8n', now + 0.24);
+                } else if (type === 'bad') {
+                    synth.triggerAttackRelease('Eb3', '8n', now);
+                    synth.triggerAttackRelease('D3', '4n', now + 0.18);
+                }
+            } catch (e) {
+                // 忽略瀏覽器音訊自動播放限制錯誤
+            }
+        }
+
+        // ==========================================
+        // 3. 存檔與三日疏於照顧機制 (24h/48h/72h)
+        // ==========================================
+        function unlockSpecial(id) {
+            if (!Array.isArray(pet.unlockedSpecials)) pet.unlockedSpecials = [];
+            if (!pet.unlockedSpecials.includes(id)) {
+                pet.unlockedSpecials.push(id);
+            }
+        }
+
+        function saveGame() {
+            pet.lastUpdated = Date.now();
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(pet));
+            } catch (e) {
+                console.warn('無法儲存進度', e);
+            }
+        }
+
+        function loadGame() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    pet = { ...defaultState, ...JSON.parse(saved) };
+                    if (!Array.isArray(pet.unlockedSpecials)) pet.unlockedSpecials = [];
+                    if (pet.isPoopForm) unlockSpecial('poop');
+                    if (pet.isDelinquent) unlockSpecial('bad');
+                    if (pet.isGone) unlockSpecial('ghost');
+                    if (!pet.lang) pet.lang = 'zh';
+                    if (typeof pet.petExpCount24h !== 'number') pet.petExpCount24h = 0;
+                    if (typeof pet.tttCount !== 'number') pet.tttCount = 0;
+                    if (!pet.petExpWindowStart) pet.petExpWindowStart = Date.now();
+                    if (!pet.lastCareTime) pet.lastCareTime = pet.lastUpdated || Date.now();
+                    calculateOfflineProgress();
+                } else {
+                    openNameModal(true);
+                }
+            } catch (e) {
+                console.warn('讀取存檔失敗，使用預設狀態', e);
+                openNameModal(true);
+            }
+        }
+
+        function t() {
+            return I18N[pet.lang || 'zh'] || I18N.zh;
+        }
+
+        function applyLanguageTexts() {
+            const tr = t();
+            document.getElementById('lang-toggle').textContent = tr.langBtn;
+            document.getElementById('guide-btn').textContent = tr.guideBtn;
+            document.getElementById('dex-btn').textContent = tr.dexBtn;
+            document.getElementById('guide-title').textContent = tr.guideTitle;
+            document.getElementById('guide-content').innerHTML = tr.guideHtml;
+            document.getElementById('guide-ok-btn').textContent = tr.guideOkBtn;
+            document.getElementById('label-hunger').textContent = tr.hunger;
+            document.getElementById('label-happiness').textContent = tr.happiness;
+            document.getElementById('label-energy').textContent = tr.energy;
+            document.getElementById('feed-btn-text').textContent = tr.feed;
+            document.getElementById('play-btn-text').textContent = tr.play;
+            document.getElementById('ttt-btn-text').textContent = tr.ttt;
+            document.getElementById('sleep-btn-text').textContent = pet.isSleeping ? tr.wake : tr.sleep;
+            document.getElementById('clean-btn-text').textContent = tr.clean;
+            document.getElementById('med-btn-text').textContent = tr.med;
+            document.getElementById('sleep-overlay-text').textContent = tr.sleepOverlay;
+            document.getElementById('evo-title').textContent = tr.evoTitle;
+            document.getElementById('evo-close-btn').textContent = tr.evoBtn;
+            document.getElementById('dex-title').textContent = tr.dexTitle;
+            document.getElementById('farewell-title').textContent = tr.farewellTitle;
+            document.getElementById('farewell-desc').textContent = tr.farewellDesc;
+            document.getElementById('reincarnate-btn').textContent = tr.reincarnateBtn;
+            document.getElementById('ttt-title').textContent = tr.tttTitle;
+            document.getElementById('ttt-reward-hint').textContent = tr.tttReward;
+            document.getElementById('ttt-restart-btn').textContent = tr.tttRestart;
+            document.getElementById('pwa-install-title').textContent = tr.pwaTitle;
+            document.getElementById('pwa-install-desc').textContent = tr.pwaDesc;
+            document.getElementById('pwa-install-dismiss').textContent = tr.pwaDismiss;
+            document.getElementById('pwa-install-accept').textContent = tr.pwaAccept;
+        }
+
+        function calculateOfflineProgress() {
+            const now = Date.now();
+            const elapsedSec = Math.floor((now - pet.lastUpdated) / 1000);
+            if (elapsedSec > 10 && !pet.isGone) {
+                const decay = Math.min(60, Math.floor(elapsedSec / 60) * 1.5);
+                if (pet.isSleeping) {
+                    pet.energy = Math.min(100, pet.energy + decay * 2);
+                    pet.hunger = Math.max(0, pet.hunger - decay * 0.5);
+                } else {
+                    pet.hunger = Math.max(0, pet.hunger - decay);
+                    pet.happiness = Math.max(0, pet.happiness - decay);
+                    pet.energy = Math.max(0, pet.energy - decay * 0.8);
+                }
+                if (elapsedSec > 600 && pet.poopCount < 3) {
+                    pet.poopCount = Math.min(3, pet.poopCount + Math.floor(elapsedSec / 600));
+                }
+                if (elapsedSec > 1800 && pet.poopCount >= 3 && !pet.isPoopForm) {
+                    pet.isPoopForm = true;
+                    unlockSpecial('poop');
+                }
+            }
+            checkNeglectStatus();
+        }
+
+        function checkNeglectStatus() {
+            if (pet.isGone) return;
+            const now = Date.now();
+            const neglectMs = now - (pet.lastCareTime || now);
+
+            if (neglectMs >= 3 * DAY_MS) {
+                pet.neglectDays = 3;
+                pet.isGone = true;
+                pet.isSleeping = false;
+                unlockSpecial('ghost');
+                saveGame();
+            } else if (neglectMs >= 2 * DAY_MS) {
+                pet.neglectDays = 2;
+                if (!pet.isDelinquent) {
+                    pet.isDelinquent = true;
+                    pet.isSleeping = false;
+                    unlockSpecial('bad');
+                    playTone('bad');
+                }
+            } else if (neglectMs >= 1 * DAY_MS) {
+                pet.neglectDays = 1;
+            } else {
+                pet.neglectDays = 0;
+            }
+        }
+
+        function recordPlayerCare() {
+            pet.lastCareTime = Date.now();
+            pet.neglectDays = 0;
+            if (pet.isDelinquent && pet.hunger >= 80 && pet.happiness >= 80) {
+                pet.isDelinquent = false;
+                playTone('levelup');
+                spawnParticles('💖', 8);
+                setSpeech(t().redeemed);
+            }
+        }
+
+        // ==========================================
+        // 4. 20 形態動態 SVG 繪製引擎 (12 主線 + 8 隱藏分支 + 病樣表情)
+        // ==========================================
+        function getStageSVG(stageId, mood = 'happy') {
+            // 特殊狀態：黃金便便麻糬
+            if (stageId === 'poop') {
+                return `
+                <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                    <path d="M36,154 C36,134 56,126 100,126 C144,126 164,134 164,154 C164,174 140,180 100,180 C60,180 36,174 36,154 Z" fill="#92400e" stroke="#451a03" stroke-width="4"/>
+                    <path d="M52,124 C52,104 70,96 100,96 C130,96 148,104 148,124 C148,138 130,142 100,142 C70,142 52,138 52,124 Z" fill="#b45309" stroke="#451a03" stroke-width="4"/>
+                    <path d="M72,94 C72,76 88,68 104,64 Q102,52 114,48 Q112,64 126,76 C134,84 132,96 122,102 C112,106 88,106 78,102 C72,98 72,96 72,94 Z" fill="#d97706" stroke="#451a03" stroke-width="4" stroke-linejoin="round"/>
+                    <path d="M46,74 Q40,64 46,54 Q52,44 46,34" fill="none" stroke="#84cc16" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M154,74 Q160,64 154,54 Q148,44 154,34" fill="none" stroke="#84cc16" stroke-width="3" stroke-linecap="round"/>
+                    <circle cx="144" cy="46" r="4" fill="#1e293b"/>
+                    <ellipse cx="140" cy="42" rx="4" ry="2" fill="#e2e8f0" opacity="0.85"/>
+                    <ellipse cx="148" cy="42" rx="4" ry="2" fill="#e2e8f0" opacity="0.85"/>
+                    <ellipse cx="66" cy="144" rx="9" ry="5" fill="#fda4af" opacity="0.7"/>
+                    <ellipse cx="134" cy="144" rx="9" ry="5" fill="#fda4af" opacity="0.7"/>
+                    <circle cx="82" cy="134" r="6" fill="#1e293b"/>
+                    <circle cx="84" cy="132" r="2" fill="#ffffff"/>
+                    <circle cx="118" cy="134" r="6" fill="#1e293b"/>
+                    <circle cx="120" cy="132" r="2" fill="#ffffff"/>
+                    <path d="M92,148 Q100,143 108,148" fill="none" stroke="#1e293b" stroke-width="3.2" stroke-linecap="round"/>
+                </svg>`;
+            }
+
+            // 特殊狀態：離家出走小幽靈
+            if (stageId === 'ghost') {
+                return `
+                <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                    <path d="M55,155 Q55,55 100,55 Q145,55 145,155 Q133,142 122,155 Q111,142 100,155 Q89,142 78,155 Q67,142 55,155 Z" fill="#f1f5f9" stroke="#94a3b8" stroke-width="3.5" opacity="0.9"/>
+                    <ellipse cx="100" cy="40" rx="22" ry="6" fill="none" stroke="#cbd5e1" stroke-width="3"/>
+                    <circle cx="84" cy="95" r="5" fill="#475569"/>
+                    <circle cx="116" cy="95" r="5" fill="#475569"/>
+                    <ellipse cx="75" cy="106" rx="6" ry="3" fill="#fda4af" opacity="0.6"/>
+                    <ellipse cx="125" cy="106" rx="6" ry="3" fill="#fda4af" opacity="0.6"/>
+                    <path d="M94,108 Q100,103 106,108" fill="none" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/>
+                </svg>`;
+            }
+
+            // 特殊狀態：不良壞蛋麻糬
+            if (stageId === 'bad') {
+                return `
+                <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                    <polygon points="62,68 48,40 78,56" fill="#7c3aed" stroke="#3b0764" stroke-width="3"/>
+                    <polygon points="138,68 152,40 122,56" fill="#7c3aed" stroke="#3b0764" stroke-width="3"/>
+                    <path d="M40,145 C35,95 60,55 100,55 C140,55 165,95 160,145 C157,172 135,178 100,178 C65,178 43,172 40,145 Z" fill="#a855f7" stroke="#3b0764" stroke-width="4"/>
+                    <path d="M142,46 L148,52 M152,46 L146,52" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>
+                    <polygon points="56,92 96,92 92,114 62,114" fill="#0f172a"/>
+                    <polygon points="104,92 144,92 138,114 108,114" fill="#0f172a"/>
+                    <line x1="96" y1="96" x2="104" y2="96" stroke="#0f172a" stroke-width="4"/>
+                    <line x1="64" y1="96" x2="74" y2="110" stroke="#94a3b8" stroke-width="2.5"/>
+                    <line x1="112" y1="96" x2="122" y2="110" stroke="#94a3b8" stroke-width="2.5"/>
+                    <path d="M88,132 Q102,126 114,134" fill="none" stroke="#3b0764" stroke-width="3.5" stroke-linecap="round"/>
+                    <line x1="110" y1="133" x2="138" y2="124" stroke="#84cc16" stroke-width="3" stroke-linecap="round"/>
+                </svg>`;
+            }
+
+            // 隱藏分支 1：肥嘟嘟吃貨糬
+            if (stageId === 'foodie') {
+                return `
+                <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                    <path d="M26,148 C22,92 54,52 100,52 C146,52 178,92 174,148 C170,178 142,184 100,184 C58,184 30,178 26,148 Z" fill="#fef3c7" stroke="#d97706" stroke-width="4"/>
+                    <ellipse cx="100" cy="44" rx="12" ry="7" fill="#94a3b8" stroke="#475569" stroke-width="2.5"/>
+                    <rect x="97" y="49" width="6" height="10" fill="#94a3b8"/>
+                    ${renderFace(mood, 108)}
+                    <circle cx="122" cy="126" r="3.5" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>
+                    <polygon points="100,136 80,172 120,172" fill="#ffffff" stroke="#64748b" stroke-width="3" stroke-linejoin="round"/>
+                    <rect x="92" y="158" width="16" height="14" rx="2" fill="#1e293b"/>
+                </svg>`;
+            }
+
+            // 隱藏分支 2：運動健將糬
+            if (stageId === 'sporty') {
+                return `
+                <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                    <path d="M40,145 C35,95 60,55 100,55 C140,55 165,95 160,145 C157,172 135,178 100,178 C65,178 43,172 40,145 Z" fill="#ffedd5" stroke="#ea580c" stroke-width="4"/>
+                    <path d="M52,78 Q100,68 148,78 L152,90 Q100,80 48,90 Z" fill="#ef4444" stroke="#991b1b" stroke-width="2.5"/>
+                    <circle cx="100" cy="80" r="7" fill="#fef08a" stroke="#991b1b" stroke-width="2"/>
+                    <path d="M150,82 Q172,72 178,86" fill="none" stroke="#ef4444" stroke-width="6" stroke-linecap="round"/>
+                    ${renderFace(mood, 114)}
+                    <path d="M142,96 Q146,104 142,108 Q138,104 142,96 Z" fill="#38bdf8"/>
+                </svg>`;
+            }
+
+            // 隱藏分支 3：睡衣懶蟲糬
+            if (stageId === 'sleepy') {
+                return `
+                <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                    <path d="M40,145 C35,95 60,55 100,55 C140,55 165,95 160,145 C157,172 135,178 100,178 C65,178 43,172 40,145 Z" fill="#e0f2fe" stroke="#0284c7" stroke-width="4"/>
+                    <path d="M62,66 Q100,20 148,46 Q132,64 138,68 Z" fill="#6366f1" stroke="#312e81" stroke-width="3"/>
+                    <circle cx="150" cy="46" r="7" fill="#fde047" stroke="#ca8a04" stroke-width="2"/>
+                    ${renderFace(mood, 112)}
+                    <rect x="68" y="142" width="64" height="30" rx="10" fill="#fef9c3" stroke="#eab308" stroke-width="3"/>
+                </svg>`;
+            }
+
+            // 隱藏分支 4：遊戲機宅宅糬
+            if (stageId === 'gamer') {
+                return `
+                <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                    <!-- 電競耳機頭帶與耳罩 -->
+                    <path d="M42,108 C42,46 158,46 158,108" fill="none" stroke="#4f46e5" stroke-width="9" stroke-linecap="round"/>
+                    <rect x="30" y="92" width="16" height="34" rx="7" fill="#6366f1" stroke="#312e81" stroke-width="3"/>
+                    <rect x="154" y="92" width="16" height="34" rx="7" fill="#6366f1" stroke="#312e81" stroke-width="3"/>
+                    <!-- 麻糬身體 -->
+                    <path d="M42,145 C37,95 62,55 100,55 C138,55 163,95 158,145 C155,172 135,178 100,178 C65,178 45,172 42,145 Z" fill="#eef2ff" stroke="#6366f1" stroke-width="4"/>
+                    ${renderFace(mood, 108)}
+                    <!-- 手握掌上遊戲機 -->
+                    <rect x="72" y="138" width="56" height="34" rx="7" fill="#334155" stroke="#0f172a" stroke-width="3"/>
+                    <rect x="84" y="143" width="32" height="22" rx="3" fill="#38bdf8"/>
+                    <circle cx="78" cy="154" r="3" fill="#f43f5e"/>
+                    <circle cx="122" cy="151" r="2.5" fill="#facc15"/>
+                    <circle cx="122" cy="158" r="2.5" fill="#4ade80"/>
+                </svg>`;
+            }
+
+            // 隱藏分支 5：皇家貴族王子糬
+            if (stageId === 'royal') {
+                return `
+                <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                    <!-- 紅絲絨披風 -->
+                    <path d="M46,110 L24,174 L176,174 L154,110 Z" fill="#e11d48" stroke="#881337" stroke-width="3.5" stroke-linejoin="round"/>
+                    <!-- 麻糬身體 -->
+                    <path d="M42,145 C37,95 62,55 100,55 C138,55 163,95 158,145 C155,172 135,178 100,178 C65,178 45,172 42,145 Z" fill="#fffbeb" stroke="#d97706" stroke-width="4"/>
+                    <!-- 皇室小王冠 -->
+                    <polygon points="74,56 70,32 88,46 100,26 112,46 130,32 126,56" fill="#facc15" stroke="#b45309" stroke-width="3" stroke-linejoin="round"/>
+                    <circle cx="100" cy="45" r="4" fill="#e11d48"/>
+                    ${renderFace(mood, 112)}
+                    <!-- 領結寶石 -->
+                    <polygon points="100,144 86,137 86,151" fill="#facc15"/>
+                    <polygon points="100,144 114,137 114,151" fill="#facc15"/>
+                    <circle cx="100" cy="144" r="4.5" fill="#38bdf8"/>
+                </svg>`;
+            }
+
+            // Stage 1: 神秘蛋蛋
+            if (stageId === 1) {
+                return `
+                <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                    <path d="M100,32 C142,32 162,88 158,136 C155,168 132,182 100,182 C68,182 45,168 42,136 C38,88 58,32 100,32 Z" fill="#ffe4e6" stroke="#fb7185" stroke-width="4.5"/>
+                    <circle cx="76" cy="95" r="10" fill="#fda4af" opacity="0.6"/>
+                    <circle cx="126" cy="118" r="13" fill="#fda4af" opacity="0.6"/>
+                    <circle cx="84" cy="146" r="8" fill="#fda4af" opacity="0.6"/>
+                    <path d="M68,78 L84,88 L98,75 L114,89 L130,78" fill="none" stroke="#fb7185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    ${mood === 'sleep' ? '<text x="84" y="125" font-size="18" fill="#be123c" font-weight="bold">Zzz</text>' : ''}
+                    ${mood === 'sick' ? '<path d="M84,26 Q100,14 116,26 L112,34 L88,34 Z" fill="#38bdf8" stroke="#0284c7" stroke-width="2.5"/><text x="85" y="125" font-size="18" fill="#e11d48" font-weight="bold">> <</text>' : ''}
+                </svg>`;
+            }
+
+            // 身體底色配置 (Stage 2 ~ 12)
+            const bodyColors = {
+                2: { fill: '#ffffff', stroke: '#f472b6' },
+                3: { fill: '#ffe4e6', stroke: '#f43f5e' },
+                4: { fill: '#dcfce7', stroke: '#16a34a' },
+                5: { fill: '#fef08a', stroke: '#ca8a04' },
+                6: { fill: '#fff7ed', stroke: '#fb923c' },
+                7: { fill: '#ffffff', stroke: '#38bdf8' },
+                8: { fill: '#eef2ff', stroke: '#6366f1' },
+                9: { fill: '#f5f3ff', stroke: '#8b5cf6' },
+                10: { fill: '#fff1f2', stroke: '#e11d48' },
+                11: { fill: '#f0f9ff', stroke: '#0ea5e9' },
+                12: { fill: '#fefce8', stroke: '#eab308' }
+            };
+            const c = bodyColors[stageId] || bodyColors[2];
+
+            // 後層裝飾 (翅膀 / 光環 / 雲朵 / 龍翼)
+            let backDecor = '';
+            if (stageId === 7) {
+                backDecor = `
+                    <path d="M48,105 Q10,75 22,128 Q35,124 46,134 Z" fill="#ffffff" stroke="#7dd3fc" stroke-width="3.5"/>
+                    <path d="M152,105 Q190,75 178,128 Q165,124 154,134 Z" fill="#ffffff" stroke="#7dd3fc" stroke-width="3.5"/>`;
+            } else if (stageId === 9) {
+                backDecor = `
+                    <path d="M46,85 Q24,95 34,125 Q22,145 44,160" fill="none" stroke="#c084fc" stroke-width="8" stroke-linecap="round"/>
+                    <path d="M46,95 Q28,105 38,132" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>`;
+            } else if (stageId === 10) {
+                backDecor = `
+                    <path d="M48,102 Q6,62 18,126 Q34,120 46,134 Z" fill="#fb7185" stroke="#be123c" stroke-width="3.5"/>
+                    <path d="M152,102 Q194,62 182,126 Q166,120 154,134 Z" fill="#fb7185" stroke="#be123c" stroke-width="3.5"/>`;
+            } else if (stageId === 11) {
+                backDecor = `
+                    <path d="M35,140 A65,55 0 0,1 165,140" fill="none" stroke="#f43f5e" stroke-width="6"/>
+                    <path d="M41,140 A59,49 0 0,1 159,140" fill="none" stroke="#facc15" stroke-width="6"/>
+                    <path d="M47,140 A53,43 0 0,1 153,140" fill="none" stroke="#38bdf8" stroke-width="6"/>`;
+            } else if (stageId === 12) {
+                backDecor = `
+                    <circle cx="100" cy="112" r="82" fill="none" stroke="#fde047" stroke-width="3" stroke-dasharray="9 6"/>
+                    <path d="M46,96 Q6,56 16,122 Q34,116 45,130 Z" fill="#fef08a" stroke="#ca8a04" stroke-width="3.5"/>
+                    <path d="M154,96 Q194,56 184,122 Q166,116 155,130 Z" fill="#fef08a" stroke="#ca8a04" stroke-width="3.5"/>`;
+            }
+
+            // 頭頂裝飾 (Stage 2 ~ 12)
+            let headDecor = '';
+            if (stageId === 2) {
+                headDecor = `
+                    <path d="M100,55 Q100,32 118,28 Q112,48 100,55 Z" fill="#4ade80" stroke="#16a34a" stroke-width="3"/>
+                    <path d="M100,55 Q95,38 80,36 Q88,50 100,55 Z" fill="#86efac" stroke="#16a34a" stroke-width="3"/>`;
+            } else if (stageId === 3) {
+                headDecor = `
+                    <path d="M74,60 Q100,46 126,60 L114,42 L100,52 L86,42 Z" fill="#22c55e" stroke="#15803d" stroke-width="2.5" stroke-linejoin="round"/>
+                    <circle cx="76" cy="95" r="2.5" fill="#fda4af"/>
+                    <circle cx="124" cy="95" r="2.5" fill="#fda4af"/>
+                    <circle cx="65" cy="135" r="2.5" fill="#fda4af"/>
+                    <circle cx="135" cy="135" r="2.5" fill="#fda4af"/>`;
+            } else if (stageId === 4) {
+                headDecor = `
+                    <ellipse cx="92" cy="54" rx="10" ry="6" fill="#991b1b" stroke="#450a0a" stroke-width="2"/>
+                    <ellipse cx="108" cy="54" rx="10" ry="6" fill="#991b1b" stroke="#450a0a" stroke-width="2"/>
+                    <ellipse cx="100" cy="48" rx="9" ry="6" fill="#b91c1c" stroke="#450a0a" stroke-width="2"/>`;
+            } else if (stageId === 5) {
+                headDecor = `
+                    <path d="M52,86 C56,62 76,55 100,55 C124,55 144,62 148,86 Q135,96 124,84 Q112,96 100,84 Q88,96 76,84 Q65,96 52,86 Z" fill="#78350f" stroke="#451a03" stroke-width="3"/>`;
+            } else if (stageId === 6) {
+                headDecor = `
+                    <polygon points="56,74 50,42 80,60" fill="#fff7ed" stroke="#fb923c" stroke-width="3.5" stroke-linejoin="round"/>
+                    <polygon points="144,74 150,42 120,60" fill="#fff7ed" stroke="#fb923c" stroke-width="3.5" stroke-linejoin="round"/>`;
+            } else if (stageId === 7) {
+                headDecor = `<ellipse cx="100" cy="34" rx="26" ry="7" fill="none" stroke="#facc15" stroke-width="4"/>`;
+            } else if (stageId === 8) {
+                headDecor = `
+                    <ellipse cx="100" cy="58" rx="46" ry="10" fill="#4f46e5" stroke="#312e81" stroke-width="3"/>
+                    <polygon points="68,58 102,14 132,58" fill="#6366f1" stroke="#312e81" stroke-width="3" stroke-linejoin="round"/>
+                    <text x="92" y="46" font-size="14" fill="#fde047">★</text>`;
+            } else if (stageId === 9) {
+                headDecor = `
+                    <polygon points="92,56 100,16 108,56" fill="#facc15" stroke="#ca8a04" stroke-width="3" stroke-linejoin="round"/>
+                    <line x1="94" y1="44" x2="106" y2="40" stroke="#f472b6" stroke-width="2.5"/>
+                    <line x1="96" y1="32" x2="104" y2="29" stroke="#38bdf8" stroke-width="2.5"/>`;
+            } else if (stageId === 10) {
+                headDecor = `
+                    <path d="M90,56 Q82,30 96,24 Q94,40 102,44 Q108,26 118,32 Q112,48 106,56 Z" fill="#facc15" stroke="#e11d48" stroke-width="2.5"/>`;
+            } else if (stageId === 11) {
+                headDecor = `
+                    <polygon points="74,56 72,34 88,46 100,28 112,46 128,34 126,56" fill="#fde047" stroke="#0284c7" stroke-width="3" stroke-linejoin="round"/>`;
+            } else if (stageId === 12) {
+                headDecor = `
+                    <path d="M68,62 Q52,32 62,18 Q74,38 82,56" fill="#facc15" stroke="#b45309" stroke-width="3" stroke-linejoin="round"/>
+                    <path d="M132,62 Q148,32 138,18 Q126,38 118,56" fill="#facc15" stroke="#b45309" stroke-width="3" stroke-linejoin="round"/>
+                    <circle cx="100" cy="40" r="7" fill="#38bdf8" stroke="#0284c7" stroke-width="2.5"/>`;
+            }
+
+            // 胸前/底部配飾
+            let chestDecor = '';
+            if (stageId === 6) {
+                chestDecor = `<circle cx="100" cy="148" r="8" fill="#facc15" stroke="#b45309" stroke-width="2.5"/><circle cx="100" cy="150" r="2.5" fill="#78350f"/>`;
+            } else if (stageId === 11) {
+                chestDecor = `
+                    <circle cx="66" cy="172" r="14" fill="#ffffff" stroke="#bae6fd" stroke-width="3"/>
+                    <circle cx="88" cy="175" r="16" fill="#ffffff" stroke="#bae6fd" stroke-width="3"/>
+                    <circle cx="112" cy="175" r="16" fill="#ffffff" stroke="#bae6fd" stroke-width="3"/>
+                    <circle cx="134" cy="172" r="14" fill="#ffffff" stroke="#bae6fd" stroke-width="3"/>`;
+            } else if (stageId === 12) {
+                chestDecor = `<polygon points="100,140 112,152 100,164 88,152" fill="#f43f5e" stroke="#facc15" stroke-width="2.5"/>`;
+            }
+
+            return `
+            <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-md">
+                ${backDecor}
+                <!-- 麻糬圓潤身體 -->
+                <path d="M40,145 C35,95 60,55 100,55 C140,55 165,95 160,145 C157,172 135,178 100,178 C65,178 43,172 40,145 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-width="4"/>
+                ${headDecor}
+                ${chestDecor}
+                ${renderFace(mood, 112)}
+            </svg>`;
+        }
+
+        function renderFace(mood, eyeY = 112) {
+            const blush = `
+                <ellipse cx="66" cy="${eyeY + 12}" rx="10" ry="5.5" fill="#fda4af" opacity="0.75"/>
+                <ellipse cx="134" cy="${eyeY + 12}" rx="10" ry="5.5" fill="#fda4af" opacity="0.75"/>
+            `;
+
+            if (mood === 'sleep') {
+                return `
+                    ${blush}
+                    <path d="M72,${eyeY} Q80,${eyeY + 7} 88,${eyeY}" fill="none" stroke="#475569" stroke-width="3.5" stroke-linecap="round"/>
+                    <path d="M112,${eyeY} Q120,${eyeY + 7} 128,${eyeY}" fill="none" stroke="#475569" stroke-width="3.5" stroke-linecap="round"/>
+                    <circle cx="100" cy="${eyeY + 14}" r="4" fill="#fb7185"/>
+                `;
+            }
+
+            if (mood === 'sick') {
+                return `
+                    <ellipse cx="66" cy="${eyeY + 12}" rx="11" ry="6" fill="#f43f5e" opacity="0.75"/>
+                    <ellipse cx="134" cy="${eyeY + 12}" rx="11" ry="6" fill="#f43f5e" opacity="0.75"/>
+                    <path d="M84,54 Q100,40 116,54 L112,62 L88,62 Z" fill="#38bdf8" stroke="#0284c7" stroke-width="2.5"/>
+                    <path d="M92,46 Q100,41 108,46" fill="none" stroke="#bae6fd" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M72,${eyeY - 5} L84,${eyeY} L72,${eyeY + 5}" fill="none" stroke="#334155" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M128,${eyeY - 5} L116,${eyeY} L128,${eyeY + 5}" fill="none" stroke="#334155" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M88,${eyeY + 16} Q94,${eyeY + 12} 100,${eyeY + 16} Q106,${eyeY + 20} 112,${eyeY + 16}" fill="none" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M104,${eyeY + 6} Q108,${eyeY + 13} 104,${eyeY + 15} Q100,${eyeY + 13} 104,${eyeY + 6} Z" fill="#7dd3fc"/>
+                `;
+            }
+
+            if (mood === 'sad') {
+                return `
+                    <circle cx="80" cy="${eyeY}" r="6" fill="#334155"/>
+                    <circle cx="120" cy="${eyeY}" r="6" fill="#334155"/>
+                    <path d="M72,${eyeY - 9} L86,${eyeY - 5}" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M128,${eyeY - 9} L114,${eyeY - 5}" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M90,${eyeY + 18} Q100,${eyeY + 10} 110,${eyeY + 18}" fill="none" stroke="#334155" stroke-width="3.5" stroke-linecap="round"/>
+                `;
+            }
+
+            return `
+                ${blush}
+                <circle cx="80" cy="${eyeY}" r="6.5" fill="#1e293b"/>
+                <circle cx="82" cy="${eyeY - 2}" r="2.2" fill="#ffffff"/>
+                <circle cx="120" cy="${eyeY}" r="6.5" fill="#1e293b"/>
+                <circle cx="122" cy="${eyeY - 2}" r="2.2" fill="#ffffff"/>
+                <path d="M90,${eyeY + 11} Q95,${eyeY + 17} 100,${eyeY + 11} Q105,${eyeY + 17} 110,${eyeY + 11}" fill="none" stroke="#1e293b" stroke-width="3.5" stroke-linecap="round"/>
+            `;
+        }
+
+        // ==========================================
+        // 5. 介面更新與視覺特效
+        // ==========================================
+        function updateUI() {
+            const tr = t();
+            document.getElementById('pet-name-display').textContent = pet.name || tr.defaultName;
+            document.getElementById('level-display').textContent = pet.level;
+            
+            const neededExp = pet.level * 50;
+            const expPct = Math.min(100, Math.round((pet.exp / neededExp) * 100));
+            document.getElementById('exp-bar').style.width = `${expPct}%`;
+
+            // 更新摸頭計數器膠囊 (上限 30 次)
+            const now = Date.now();
+            if (!pet.petExpWindowStart || (now - pet.petExpWindowStart) >= DAY_MS) {
+                pet.petExpWindowStart = now;
+                pet.petExpCount24h = 0;
+            }
+            document.getElementById('pat-counter-pill').textContent = tr.patCounter(pet.petExpCount24h || 0, MAX_PET_EXP_24H);
+
+            const badge = document.getElementById('stage-badge');
+            if (pet.isGone) {
+                badge.textContent = tr.stageGhost;
+                badge.className = 'px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-slate-700 text-white';
+            } else if (pet.isPoopForm) {
+                badge.textContent = tr.stagePoop;
+                badge.className = 'px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-800 text-amber-100';
+            } else if (pet.isDelinquent) {
+                badge.textContent = tr.stageBad;
+                badge.className = 'px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-purple-700 text-white';
+            } else if (pet.specialForm) {
+                badge.textContent = tr.stageSpecial;
+                badge.className = 'px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-300 text-amber-900';
+            } else {
+                badge.textContent = tr.stageMain(pet.stage);
+                badge.className = 'px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-pink-200 text-pink-800';
+            }
+
+            // 數值條
+            const hVal = Math.round(pet.hunger);
+            const hapVal = Math.round(pet.happiness);
+            const eVal = Math.round(pet.energy);
+
+            document.getElementById('hunger-val').textContent = `${hVal}%`;
+            document.getElementById('hunger-bar').style.width = `${hVal}%`;
+            
+            document.getElementById('happiness-val').textContent = `${hapVal}%`;
+            document.getElementById('happiness-bar').style.width = `${hapVal}%`;
+
+            document.getElementById('energy-val').textContent = `${eVal}%`;
+            document.getElementById('energy-bar').style.width = `${eVal}%`;
+
+            // 睡覺模式外觀
+            const sleepOverlay = document.getElementById('sleep-overlay');
+            const zzzContainer = document.getElementById('zzz-container');
+            const sleepBtnText = document.getElementById('sleep-btn-text');
+            const sleepBtnIcon = document.getElementById('sleep-btn-icon');
+
+            if (pet.isSleeping) {
+                sleepOverlay.classList.remove('opacity-0');
+                zzzContainer.classList.remove('hidden');
+                sleepBtnText.textContent = tr.wake;
+                sleepBtnIcon.textContent = '☀️';
+            } else {
+                sleepOverlay.classList.add('opacity-0');
+                zzzContainer.classList.add('hidden');
+                sleepBtnText.textContent = tr.sleep;
+                sleepBtnIcon.textContent = '🛏️';
+            }
+
+            // 蜘蛛網裝飾
+            const cob1 = document.getElementById('cobweb-decor');
+            const cob2 = document.getElementById('cobweb-decor-2');
+            if (pet.neglectDays >= 1 && !pet.isGone) {
+                cob1.classList.remove('hidden');
+                cob2.classList.remove('hidden');
+            } else {
+                cob1.classList.add('hidden');
+                cob2.classList.add('hidden');
+            }
+
+            // 決定表情與外觀形態
+            let currentMood = 'happy';
+            if (pet.isSleeping) currentMood = 'sleep';
+            else if (pet.isSick) currentMood = 'sick';
+            else if (pet.neglectDays >= 1 || hVal < 35 || hapVal < 35 || pet.poopCount > 0) currentMood = 'sad';
+
+            const petContainer = document.getElementById('pet-svg-container');
+            const renderStageId = pet.isGone ? 'ghost' : (pet.isPoopForm ? 'poop' : (pet.isDelinquent ? 'bad' : (pet.specialForm || pet.stage)));
+            petContainer.innerHTML = getStageSVG(renderStageId, currentMood);
+
+            if (pet.isSick && !pet.isSleeping && !pet.isGone) {
+                petContainer.classList.remove('pet-idle');
+                petContainer.classList.add('pet-sick');
+            } else {
+                petContainer.classList.remove('pet-sick');
+                if (!petContainer.classList.contains('pet-jump') && !petContainer.classList.contains('pet-eat')) {
+                    petContainer.classList.add('pet-idle');
+                }
+            }
+
+            const farewellModal = document.getElementById('farewell-modal');
+            if (pet.isGone) {
+                farewellModal.classList.remove('hidden');
+            } else {
+                farewellModal.classList.add('hidden');
+            }
+
+            // 餵藥按鈕生病驚嘆號提示 & 玩耍按鈕禁用狀態
+            const sickBadge = document.getElementById('sick-badge');
+            const sickBadgeStatic = document.getElementById('sick-badge-static');
+            const btnPlay = document.getElementById('btn-play');
+            const btnTtt = document.getElementById('btn-ttt');
+            if (pet.isSick && !pet.isGone) {
+                sickBadge.classList.remove('hidden');
+                sickBadgeStatic.classList.remove('hidden');
+                btnPlay.disabled = true;
+                btnTtt.disabled = true;
+            } else {
+                sickBadge.classList.add('hidden');
+                sickBadgeStatic.classList.add('hidden');
+                btnPlay.disabled = pet.isSleeping;
+                btnTtt.disabled = pet.isSleeping;
+            }
+
+            // 渲染便便
+            const poopContainer = document.getElementById('poop-container');
+            const poopBadge = document.getElementById('poop-badge');
+            poopContainer.innerHTML = '';
+            if (pet.poopCount > 0 || pet.isPoopForm) {
+                poopBadge.textContent = pet.isPoopForm ? '!' : pet.poopCount;
+                poopBadge.classList.remove('hidden');
+                for (let i = 0; i < pet.poopCount; i++) {
+                    const span = document.createElement('span');
+                    span.textContent = '💩';
+                    span.className = 'text-3xl animate-bounce';
+                    span.style.animationDelay = `${i * 0.2}s`;
+                    poopContainer.appendChild(span);
+                }
+            } else {
+                poopBadge.classList.add('hidden');
+            }
+        }
+
+        function setSpeech(customText = null) {
+            const speechEl = document.getElementById('speech-text');
+            if (customText) {
+                speechEl.textContent = customText;
+                return;
+            }
+            const tr = t();
+            if (pet.isSleeping) {
+                speechEl.textContent = 'Zzz... 💤';
+                return;
+            }
+            if (pet.isPoopForm) {
+                speechEl.textContent = tr.poopFormChats[Math.floor(Math.random() * tr.poopFormChats.length)];
+                return;
+            }
+            if (pet.isSick) {
+                speechEl.textContent = tr.sickChats[Math.floor(Math.random() * tr.sickChats.length)];
+                return;
+            }
+            if (pet.isDelinquent) {
+                speechEl.textContent = tr.badChats[Math.floor(Math.random() * tr.badChats.length)];
+                return;
+            }
+            if (pet.neglectDays === 1) {
+                speechEl.textContent = tr.neglect1Chats[Math.floor(Math.random() * tr.neglect1Chats.length)];
+                return;
+            }
+            if (pet.hunger < 35 || pet.happiness < 35 || pet.poopCount > 0) {
+                speechEl.textContent = tr.sadChats[Math.floor(Math.random() * tr.sadChats.length)];
+                return;
+            }
+            speechEl.textContent = tr.idleChats[Math.floor(Math.random() * tr.idleChats.length)];
+        }
+
+        function triggerPetAnim(animClass) {
+            const container = document.getElementById('pet-svg-container');
+            container.classList.remove('pet-idle', 'pet-sick', 'pet-jump', 'pet-eat');
+            void container.offsetWidth;
+            container.classList.add(animClass);
+            setTimeout(() => {
+                container.classList.remove(animClass);
+                container.classList.add(pet.isSick ? 'pet-sick' : 'pet-idle');
+            }, 900);
+        }
+
+        function spawnFoodAnimation() {
+            const stageArea = document.getElementById('stage-area');
+            const food = document.createElement('div');
+            food.textContent = '🍙';
+            food.className = 'food-fly';
+            food.style.left = 'calc(50% - 22px)';
+            food.style.top = '52%';
+            stageArea.appendChild(food);
+            setTimeout(() => food.remove(), 700);
+        }
+
+        function spawnParticles(emoji, count = 6) {
+            const stageArea = document.getElementById('stage-area');
+            for (let i = 0; i < count; i++) {
+                const p = document.createElement('div');
+                p.textContent = emoji;
+                p.className = 'particle';
+                p.style.left = '50%';
+                p.style.top = '50%';
+                const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.5);
+                const dist = 60 + Math.random() * 60;
+                p.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
+                p.style.setProperty('--ty', `${Math.sin(angle) * dist - 30}px`);
+                stageArea.appendChild(p);
+                setTimeout(() => p.remove(), 850);
+            }
+        }
+
+        // ==========================================
+        // 6. 經驗值與 20 形態進化系統 (12主線 + 5照顧/互動分支 + 3疏忽/不潔分支)
+        // ==========================================
+        function getMainStageForLevel(lv) {
+            let matched = 1;
+            for (const s of STAGES) {
+                if (lv >= s.minLv) matched = s.id;
+            }
+            return matched;
+        }
+
+        function addExp(amount) {
+            pet.exp += amount;
+            let neededExp = pet.level * 50;
+            const tr = t();
+            const isEn = pet.lang === 'en';
+            const unlockedList = Array.isArray(pet.unlockedSpecials) ? pet.unlockedSpecials : [];
+
+            while (pet.exp >= neededExp) {
+                pet.exp -= neededExp;
+                pet.level += 1;
+                neededExp = pet.level * 50;
+                playTone('levelup');
+                spawnParticles('🌟', 10);
+
+                // 檢查是否觸發隱藏分支形態 (遊戲機宅宅 / 皇家貴族 / 吃貨 / 運動 / 懶蟲)
+                let triggeredSpecial = null;
+                if ((pet.tttCount || 0) >= 5 && !unlockedList.includes('gamer')) {
+                    triggeredSpecial = 'gamer';
+                } else if (pet.level >= 10 && pet.hunger >= 90 && pet.happiness >= 90 && !unlockedList.includes('royal')) {
+                    triggeredSpecial = 'royal';
+                } else if (pet.level >= 4 && !pet.specialForm) {
+                    const f = pet.feedCount || 0;
+                    const p = pet.playCount || 0;
+                    const s = pet.sleepCount || 0;
+                    if (f >= 6 && f > p && f > s && !unlockedList.includes('foodie')) triggeredSpecial = 'foodie';
+                    else if (p >= 5 && p > f && p > s && !unlockedList.includes('sporty')) triggeredSpecial = 'sporty';
+                    else if (s >= 4 && s > f && s > p && !unlockedList.includes('sleepy')) triggeredSpecial = 'sleepy';
+                }
+
+                if (triggeredSpecial) {
+                    pet.specialForm = triggeredSpecial;
+                    unlockSpecial(triggeredSpecial);
+                    const spInfo = SPECIAL_STAGES.find(item => item.id === triggeredSpecial);
+                    const spName = isEn ? spInfo.nameEn : spInfo.name;
+                    document.getElementById('evo-preview-svg').innerHTML = getStageSVG(triggeredSpecial, 'happy');
+                    document.getElementById('evo-desc').textContent = tr.evoSpecialMsg(spName);
+                    document.getElementById('evo-modal').classList.remove('hidden');
+                    continue;
+                }
+
+                // 主線形態 #1 ~ #12 升級解鎖
+                const targetStage = getMainStageForLevel(pet.level);
+                if (targetStage > pet.stage) {
+                    pet.stage = targetStage;
+                    pet.specialForm = null;
+                    if (pet.stage > (pet.maxUnlockedStage || 1)) {
+                        pet.maxUnlockedStage = pet.stage;
+                    }
+                    const stageInfo = STAGES[pet.stage - 1];
+                    const sName = isEn ? stageInfo.nameEn : stageInfo.name;
+                    document.getElementById('evo-preview-svg').innerHTML = getStageSVG(pet.stage, 'happy');
+                    document.getElementById('evo-desc').textContent = tr.evoMainMsg(sName);
+                    document.getElementById('evo-modal').classList.remove('hidden');
+                }
+            }
+        }
+
+        // ==========================================
+        // 7. 互動操作與「⭕❌ 過三關」小遊戲邏輯
+        // ==========================================
+        // 點擊寵物本體 (撫摸互動：每24小時最多30次可獲得經驗值)
+        document.getElementById('pet-wrapper').addEventListener('click', () => {
+            if (pet.isGone) return;
+            const tr = t();
+            if (pet.isSleeping) {
+                playTone('pop');
+                setSpeech(tr.sleepHint);
+                return;
+            }
+
+            const now = Date.now();
+            if (!pet.petExpWindowStart || (now - pet.petExpWindowStart) >= DAY_MS) {
+                pet.petExpWindowStart = now;
+                pet.petExpCount24h = 0;
+            }
+
+            playTone('pop');
+            triggerPetAnim('pet-jump');
+            recordPlayerCare();
+
+            if ((pet.petExpCount24h || 0) < MAX_PET_EXP_24H) {
+                pet.petExpCount24h = (pet.petExpCount24h || 0) + 1;
+                const remaining = MAX_PET_EXP_24H - pet.petExpCount24h;
+                pet.happiness = Math.min(100, pet.happiness + 4);
+                addExp(10);
+                spawnParticles(pet.isDelinquent ? '💢' : '💕', 4);
+                if (remaining === 0) {
+                    setSpeech(tr.petMax);
+                } else if (remaining <= 5) {
+                    setSpeech(tr.petLeft(remaining));
+                } else {
+                    setSpeech();
+                }
+            } else {
+                spawnParticles(pet.isDelinquent ? '💢' : '😊', 2);
+                setSpeech(tr.petOver);
+            }
+
+            updateUI();
+            saveGame();
+        });
+
+        // 🍙 餵食按鈕
+        document.getElementById('btn-feed').addEventListener('click', () => {
+            if (pet.isGone) return;
+            const tr = t();
+            if (pet.isSleeping) {
+                playTone('pop');
+                setSpeech(tr.feedSleeping);
+                return;
+            }
+            if (pet.isSick) {
+                playTone('pop');
+                setSpeech(tr.sickRefuse);
+                return;
+            }
+            if (pet.hunger >= 98) {
+                playTone('pop');
+                setSpeech(tr.feedFull);
+                return;
+            }
+
+            playTone('eat');
+            spawnFoodAnimation();
+            triggerPetAnim('pet-eat');
+            spawnParticles('🍙', 5);
+            recordPlayerCare();
+
+            pet.feedCount = (pet.feedCount || 0) + 1;
+            pet.hunger = Math.min(100, pet.hunger + 22);
+            pet.happiness = Math.min(100, pet.happiness + 6);
+            addExp(15);
+
+            if (Math.random() < 0.35 && pet.poopCount < 3) {
+                pet.poopCount++;
+            }
+
+            setSpeech(tr.feedYum[Math.floor(Math.random() * tr.feedYum.length)]);
+            updateUI();
+            saveGame();
+        });
+
+        // 🎾 拋波波小遊戲
+        document.getElementById('btn-play').addEventListener('click', () => {
+            if (pet.isGone) return;
+            const tr = t();
+            if (pet.isSleeping) {
+                playTone('pop');
+                setSpeech(tr.playSleeping);
+                return;
+            }
+            if (pet.isSick) {
+                playTone('pop');
+                setSpeech(tr.sickRefuse);
+                return;
+            }
+            if (pet.energy < 15) {
+                playTone('pop');
+                setSpeech(tr.playTired);
+                return;
+            }
+            if (isPlayingMiniGame) return;
+
+            playTone('pop');
+            recordPlayerCare();
+            isPlayingMiniGame = true;
+            ballClicks = 0;
+
+            const ball = document.getElementById('toy-ball');
+            ball.classList.remove('hidden');
+            moveToyBall();
+            setSpeech(tr.playStart);
+        });
+
+        function moveToyBall() {
+            const ball = document.getElementById('toy-ball');
+            const x = 18 + Math.random() * 64;
+            const y = 28 + Math.random() * 42;
+            ball.style.left = `${x}%`;
+            ball.style.top = `${y}%`;
+        }
+
+        document.getElementById('toy-ball').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!isPlayingMiniGame) return;
+            const tr = t();
+
+            ballClicks++;
+            playTone('pop');
+            triggerPetAnim('pet-jump');
+            spawnParticles('✨', 4);
+
+            if (ballClicks < 3) {
+                moveToyBall();
+                setSpeech(tr.playHit(3 - ballClicks));
+            } else {
+                isPlayingMiniGame = false;
+                document.getElementById('toy-ball').classList.add('hidden');
+                playTone('happy');
+                spawnParticles('💖', 8);
+
+                pet.playCount = (pet.playCount || 0) + 1;
+                pet.happiness = Math.min(100, pet.happiness + 24);
+                pet.energy = Math.max(0, pet.energy - 12);
+                pet.hunger = Math.max(0, pet.hunger - 8);
+                addExp(20);
+                recordPlayerCare();
+
+                setSpeech(tr.playWin);
+                updateUI();
+                saveGame();
+            }
+        });
+
+        // ⭕❌ 過三關小遊戲邏輯
+        let tttBoard = Array(9).fill('');
+        let tttGameOver = false;
+        let tttPetTurn = false;
+        const TTT_WINS = [
+            [0,1,2], [3,4,5], [6,7,8],
+            [0,3,6], [1,4,7], [2,5,8],
+            [0,4,8], [2,4,6]
+        ];
+
+        function checkTttWinner(board) {
+            for (const [a, b, c] of TTT_WINS) {
+                if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+                    return { winner: board[a], line: [a, b, c] };
+                }
+            }
+            if (!board.includes('')) return { winner: 'draw', line: [] };
+            return null;
+        }
+
+        function resetTttBoard() {
+            const tr = t();
+            tttBoard = Array(9).fill('');
+            tttGameOver = false;
+            tttPetTurn = false;
+            document.getElementById('ttt-status').textContent = tr.tttYourTurn;
+            document.getElementById('ttt-count-label').textContent = tr.tttCount(pet.tttCount || 0);
+            document.querySelectorAll('.ttt-cell').forEach(cell => {
+                cell.textContent = '';
+                cell.className = 'ttt-cell h-20 bg-white rounded-xl text-3xl font-black flex items-center justify-center shadow-sm active:scale-95 transition';
+            });
+        }
+
+        function getMochiTttMove() {
+            const empty = tttBoard.map((v, i) => v === '' ? i : null).filter(v => v !== null);
+            if (empty.length === 0) return -1;
+
+            // 70% 機率使用聰明策略（識贏同識擋），30% 機率可愛失誤讓玩家有機會贏
+            if (Math.random() < 0.7) {
+                // 1. 睇下自己可唔可以一擊連成三線
+                for (const idx of empty) {
+                    tttBoard[idx] = '❌';
+                    const res = checkTttWinner(tttBoard);
+                    tttBoard[idx] = '';
+                    if (res && res.winner === '❌') return idx;
+                }
+                // 2. 睇下需唔需要擋住玩家連成三線
+                for (const idx of empty) {
+                    tttBoard[idx] = '⭕';
+                    const res = checkTttWinner(tttBoard);
+                    tttBoard[idx] = '';
+                    if (res && res.winner === '⭕') return idx;
+                }
+                // 3. 優先佔據正中間
+                if (tttBoard[4] === '') return 4;
+            }
+            return empty[Math.floor(Math.random() * empty.length)];
+        }
+
+        function finishTttMatch(result) {
+            tttGameOver = true;
+            const tr = t();
+            const cells = document.querySelectorAll('.ttt-cell');
+            if (result.line && result.line.length === 3) {
+                result.line.forEach(idx => {
+                    cells[idx].classList.remove('bg-white');
+                    cells[idx].classList.add(result.winner === '⭕' ? 'bg-emerald-100' : 'bg-rose-100');
+                });
+            }
+
+            pet.tttCount = (pet.tttCount || 0) + 1;
+            pet.energy = Math.max(0, pet.energy - 5);
+            recordPlayerCare();
+
+            if (result.winner === '⭕') {
+                document.getElementById('ttt-status').textContent = tr.tttWin;
+                playTone('levelup');
+                pet.happiness = Math.min(100, pet.happiness + 15);
+                addExp(35);
+                setSpeech(tr.tttWin);
+            } else if (result.winner === '❌') {
+                document.getElementById('ttt-status').textContent = tr.tttLose;
+                playTone('happy');
+                pet.happiness = Math.min(100, pet.happiness + 5);
+                addExp(8);
+                setSpeech(tr.tttLose);
+            } else {
+                document.getElementById('ttt-status').textContent = tr.tttDraw;
+                playTone('pop');
+                pet.happiness = Math.min(100, pet.happiness + 8);
+                addExp(15);
+                setSpeech(tr.tttDraw);
+            }
+
+            document.getElementById('ttt-count-label').textContent = tr.tttCount(pet.tttCount);
+            updateUI();
+            saveGame();
+        }
+
+        document.getElementById('btn-ttt').addEventListener('click', () => {
+            if (pet.isGone) return;
+            const tr = t();
+            if (pet.isSleeping) {
+                playTone('pop');
+                setSpeech(tr.tttSleeping);
+                return;
+            }
+            if (pet.isSick) {
+                playTone('pop');
+                setSpeech(tr.sickRefuse);
+                return;
+            }
+            if (pet.energy < 10) {
+                playTone('pop');
+                setSpeech(tr.tttTired);
+                return;
+            }
+
+            playTone('pop');
+            resetTttBoard();
+            document.getElementById('ttt-modal').classList.remove('hidden');
+        });
+
+        document.querySelectorAll('.ttt-cell').forEach(cell => {
+            cell.addEventListener('click', () => {
+                if (tttGameOver || tttPetTurn) return;
+                const idx = parseInt(cell.getAttribute('data-idx'), 10);
+                if (tttBoard[idx] !== '') return;
+
+                tttBoard[idx] = '⭕';
+                cell.textContent = '⭕';
+                playTone('pop');
+
+                const res = checkTttWinner(tttBoard);
+                if (res) {
+                    finishTttMatch(res);
+                    return;
+                }
+
+                // 輪到小麻糬行棋
+                tttPetTurn = true;
+                document.getElementById('ttt-status').textContent = t().tttThinking;
+                setTimeout(() => {
+                    if (tttGameOver) return;
+                    const petIdx = getMochiTttMove();
+                    if (petIdx !== -1) {
+                        tttBoard[petIdx] = '❌';
+                        const petCell = document.querySelector(`.ttt-cell[data-idx="${petIdx}"]`);
+                        if (petCell) petCell.textContent = '❌';
+                        playTone('pop');
+                    }
+                    tttPetTurn = false;
+                    const resAfter = checkTttWinner(tttBoard);
+                    if (resAfter) {
+                        finishTttMatch(resAfter);
+                    } else {
+                        document.getElementById('ttt-status').textContent = t().tttYourTurn;
+                    }
+                }, 420);
+            });
+        });
+
+        document.getElementById('ttt-restart-btn').addEventListener('click', () => {
+            playTone('pop');
+            resetTttBoard();
+        });
+
+        document.getElementById('ttt-close-btn').addEventListener('click', () => {
+            playTone('pop');
+            document.getElementById('ttt-modal').classList.add('hidden');
+        });
+
+        // 🛏️ 瞓覺 / 叫醒按鈕
+        document.getElementById('btn-sleep').addEventListener('click', () => {
+            if (pet.isGone) return;
+            const tr = t();
+            if (isPlayingMiniGame) {
+                isPlayingMiniGame = false;
+                document.getElementById('toy-ball').classList.add('hidden');
+            }
+
+            playTone('pop');
+            recordPlayerCare();
+            pet.isSleeping = !pet.isSleeping;
+
+            if (pet.isSleeping) {
+                pet.sleepCount = (pet.sleepCount || 0) + 1;
+                setSpeech('Zzz... 💤');
+            } else {
+                triggerPetAnim('pet-jump');
+                setSpeech(tr.wokeUp);
+            }
+
+            updateUI();
+            saveGame();
+        });
+
+        // 🧹 清潔按鈕
+        document.getElementById('btn-clean').addEventListener('click', () => {
+            if (pet.isGone) return;
+            const tr = t();
+            if (pet.poopCount <= 0 && !pet.isPoopForm) {
+                playTone('pop');
+                setSpeech(tr.cleanNone);
+                return;
+            }
+
+            playTone('clean');
+            spawnParticles('✨', 8);
+            spawnParticles('🫧', 6);
+            recordPlayerCare();
+
+            const wasPoopForm = pet.isPoopForm;
+            const cleaned = Math.max(1, pet.poopCount);
+            pet.poopCount = 0;
+            pet.dirtyTicks = 0;
+            pet.isPoopForm = false;
+            pet.happiness = Math.min(100, pet.happiness + cleaned * 10);
+            addExp(cleaned * 10);
+
+            setSpeech(wasPoopForm ? tr.cleanPoopForm : tr.cleanDone);
+            updateUI();
+            saveGame();
+        });
+
+        // 💊 餵藥按鈕
+        document.getElementById('btn-med').addEventListener('click', () => {
+            if (pet.isGone) return;
+            const tr = t();
+            if (pet.isSleeping) {
+                playTone('pop');
+                setSpeech(tr.medSleeping);
+                return;
+            }
+            if (!pet.isSick) {
+                playTone('pop');
+                setSpeech(tr.medHealthy);
+                return;
+            }
+
+            playTone('med');
+            triggerPetAnim('pet-eat');
+            spawnParticles('💊', 6);
+            spawnParticles('💖', 5);
+            recordPlayerCare();
+
+            pet.isSick = false;
+            pet.happiness = Math.min(100, pet.happiness + 12);
+            pet.energy = Math.min(100, pet.energy + 10);
+            addExp(15);
+
+            setSpeech(tr.medCured);
+            updateUI();
+            saveGame();
+        });
+
+        // 中英文切換按鈕
+        document.getElementById('lang-toggle').addEventListener('click', () => {
+            playTone('pop');
+            pet.lang = pet.lang === 'zh' ? 'en' : 'zh';
+            applyLanguageTexts();
+            updateUI();
+            setSpeech();
+            saveGame();
+        });
+
+        // ==========================================
+        // 8. 改名、進化、圖鑑與輪迴轉生控制
+        // ==========================================
+        function openNameModal(isFirstTime = false) {
+            const modal = document.getElementById('name-modal');
+            const input = document.getElementById('pet-name-input');
+            const cancelBtn = document.getElementById('modal-cancel-btn');
+            const title = document.getElementById('modal-title');
+            const desc = document.getElementById('modal-desc');
+            const tr = t();
+
+            input.placeholder = tr.namePlaceholder;
+            cancelBtn.textContent = tr.cancel;
+            document.getElementById('modal-confirm-btn').textContent = tr.confirm;
+
+            if (isFirstTime) {
+                title.textContent = tr.welcomeTitle;
+                desc.textContent = tr.welcomeDesc;
+                cancelBtn.classList.add('hidden');
+                input.value = "";
+            } else {
+                title.textContent = tr.renameTitle;
+                desc.textContent = tr.renameDesc;
+                cancelBtn.classList.remove('hidden');
+                input.value = pet.name;
+            }
+            modal.classList.remove('hidden');
+        }
+
+        document.getElementById('rename-btn').addEventListener('click', () => openNameModal(false));
+        document.getElementById('modal-cancel-btn').addEventListener('click', () => {
+            document.getElementById('name-modal').classList.add('hidden');
+        });
+        document.getElementById('modal-confirm-btn').addEventListener('click', () => {
+            const tr = t();
+            const val = document.getElementById('pet-name-input').value.trim();
+            pet.name = val || tr.defaultName;
+            document.getElementById('name-modal').classList.add('hidden');
+            playTone('happy');
+            setSpeech(tr.renamed(pet.name));
+            updateUI();
+            saveGame();
+        });
+
+        document.getElementById('evo-close-btn').addEventListener('click', () => {
+            playTone('pop');
+            document.getElementById('evo-modal').classList.add('hidden');
+        });
+
+        // 打開與渲染 12 主線形態 + 8 隱藏分支形態圖鑑 (共 20 種)
+        document.getElementById('dex-btn').addEventListener('click', () => {
+            playTone('pop');
+            const tr = t();
+            const isEn = pet.lang === 'en';
+            const grid = document.getElementById('dex-grid');
+            const unlockedSpecialList = Array.isArray(pet.unlockedSpecials) ? pet.unlockedSpecials : [];
+            const unlockedCount = Math.max(pet.stage, pet.maxUnlockedStage || 1) + unlockedSpecialList.length;
+            document.getElementById('dex-progress').textContent = tr.dexProgress(unlockedCount);
+            grid.innerHTML = '';
+
+            STAGES.forEach(s => {
+                const unlocked = Math.max(pet.stage, pet.maxUnlockedStage || 1) >= s.id;
+                const isCurrent = !pet.isDelinquent && !pet.isPoopForm && !pet.isGone && !pet.specialForm && pet.stage === s.id;
+                const sName = isEn ? s.nameEn : s.name;
+                const sDesc = isEn ? s.descEn : s.desc;
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-2xl border-2 flex flex-col items-center text-center relative ${
+                    isCurrent ? 'bg-pink-50 border-pink-400 shadow-sm' :
+                    unlocked ? 'bg-amber-50/70 border-amber-300' : 'bg-slate-100 border-slate-200 opacity-75'
+                }`;
+                card.innerHTML = `
+                    ${isCurrent ? `<span class="absolute -top-2 right-2 px-1.5 py-0.5 bg-pink-500 text-white text-[9px] font-bold rounded-full">${tr.currentBadge}</span>` : ''}
+                    <div class="text-[10px] font-bold px-2 py-0.5 rounded-full mb-1 ${
+                        unlocked ? 'bg-amber-400 text-white' : 'bg-slate-300 text-slate-600'
+                    }">${tr.mainTag(s.id, s.minLv)}</div>
+                    <div class="w-16 h-16 my-1 flex items-center justify-center ${unlocked ? '' : 'brightness-0 opacity-25'}">
+                        ${getStageSVG(s.id, 'happy')}
+                    </div>
+                    <div class="text-xs font-black text-slate-800">${unlocked ? sName : '？？？'}</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5 leading-tight">${unlocked ? sDesc : tr.lockedDesc}</div>
+                `;
+                grid.appendChild(card);
+            });
+
+            SPECIAL_STAGES.forEach(sp => {
+                const isUnlocked = unlockedSpecialList.includes(sp.id);
+                const isCurrent = (sp.id === 'poop' && pet.isPoopForm) ||
+                                  (sp.id === 'bad' && pet.isDelinquent && !pet.isPoopForm) ||
+                                  (sp.id === 'ghost' && pet.isGone) ||
+                                  (!pet.isDelinquent && !pet.isPoopForm && !pet.isGone && pet.specialForm === sp.id);
+                const spName = isEn ? sp.nameEn : sp.name;
+                const spDesc = isEn ? sp.descEn : sp.desc;
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-2xl border-2 flex flex-col items-center text-center relative ${
+                    isCurrent ? 'bg-purple-100 border-purple-500 shadow-md' :
+                    isUnlocked ? 'bg-purple-50/70 border-purple-300' : 'bg-slate-100 border-slate-200 opacity-75'
+                }`;
+                card.innerHTML = `
+                    ${isCurrent ? `<span class="absolute -top-2 right-2 px-1.5 py-0.5 bg-purple-600 text-white text-[9px] font-bold rounded-full">${tr.currentBadge}</span>` : ''}
+                    <div class="text-[10px] font-bold px-2 py-0.5 rounded-full mb-1 ${
+                        isUnlocked ? 'bg-purple-500 text-white' : 'bg-slate-300 text-slate-600'
+                    }">${tr.hiddenTag}</div>
+                    <div class="w-16 h-16 my-1 flex items-center justify-center ${isUnlocked ? '' : 'brightness-0 opacity-25'}">
+                        ${getStageSVG(sp.id, sp.id === 'bad' ? 'bad' : (sp.id === 'ghost' ? 'ghost' : (sp.id === 'poop' ? 'poop' : 'happy')))}
+                    </div>
+                    <div class="text-xs font-black text-slate-800">${isUnlocked ? spName : '？？？'}</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5 leading-tight">${isUnlocked ? spDesc : tr.hiddenLockedDesc}</div>
+                `;
+                grid.appendChild(card);
+            });
+
+            document.getElementById('dex-modal').classList.remove('hidden');
+        });
+
+        document.getElementById('reincarnate-btn').addEventListener('click', () => {
+            const keptMaxStage = pet.maxUnlockedStage || 1;
+            const keptSpecials = Array.isArray(pet.unlockedSpecials) ? [...pet.unlockedSpecials] : [];
+            const keptLang = pet.lang || 'zh';
+            pet = {
+                ...defaultState,
+                lang: keptLang,
+                maxUnlockedStage: keptMaxStage,
+                unlockedSpecials: keptSpecials,
+                lastCareTime: Date.now(),
+                lastUpdated: Date.now()
+            };
+            document.getElementById('farewell-modal').classList.add('hidden');
+            saveGame();
+            applyLanguageTexts();
+            updateUI();
+            openNameModal(true);
+        });
+
+        document.getElementById('dex-close-btn').addEventListener('click', () => {
+            document.getElementById('dex-modal').classList.add('hidden');
+        });
+
+        // 打開與關閉「❓ 玩法簡介」彈窗
+        document.getElementById('guide-btn').addEventListener('click', () => {
+            playTone('pop');
+            const tr = t();
+            document.getElementById('guide-title').textContent = tr.guideTitle;
+            document.getElementById('guide-content').innerHTML = tr.guideHtml;
+            document.getElementById('guide-ok-btn').textContent = tr.guideOkBtn;
+            document.getElementById('guide-modal').classList.remove('hidden');
+        });
+
+        document.getElementById('guide-close-btn').addEventListener('click', () => {
+            playTone('pop');
+            document.getElementById('guide-modal').classList.add('hidden');
+        });
+
+        document.getElementById('guide-ok-btn').addEventListener('click', () => {
+            playTone('pop');
+            document.getElementById('guide-modal').classList.add('hidden');
+        });
+
+        // PWA 安裝彈窗按鈕事件
+        document.getElementById('pwa-install-dismiss').addEventListener('click', () => {
+            playTone('pop');
+            document.getElementById('pwa-install-modal').classList.add('hidden');
+            try {
+                localStorage.setItem(PWA_DISMISSED_KEY, String(Date.now()));
+            } catch (e) {}
+        });
+
+        document.getElementById('pwa-install-accept').addEventListener('click', async () => {
+            playTone('happy');
+            document.getElementById('pwa-install-modal').classList.add('hidden');
+            if (!deferredInstallPrompt) return;
+            try {
+                await deferredInstallPrompt.prompt();
+                await deferredInstallPrompt.userChoice;
+            } catch (err) {
+                console.warn('安裝提示執行失敗:', err);
+            } finally {
+                deferredInstallPrompt = null;
+            }
+        });
+
+        document.getElementById('sound-toggle').addEventListener('click', (e) => {
+            soundEnabled = !soundEnabled;
+            e.target.textContent = soundEnabled ? '🔊' : '🔇';
+        });
+
+        // ==========================================
+        // 9. 遊戲主循環 (每 3 秒更新一次狀態)
+        // ==========================================
+        setInterval(() => {
+            checkNeglectStatus();
+            if (pet.isGone) {
+                updateUI();
+                return;
+            }
+
+            if (pet.isSleeping) {
+                pet.energy = Math.min(100, pet.energy + 3);
+                pet.hunger = Math.max(0, pet.hunger - 0.3);
+                if (pet.energy >= 100) {
+                    pet.isSleeping = false;
+                    setSpeech(t().wokeUp);
+                }
+            } else {
+                const moodDrop = pet.poopCount > 0 ? 1.5 : 0.45;
+                pet.hunger = Math.max(0, pet.hunger - 0.55);
+                pet.happiness = Math.max(0, pet.happiness - moodDrop);
+                pet.energy = Math.max(0, pet.energy - 0.35);
+
+                if (Math.random() < 0.035 && pet.poopCount < 3) {
+                    pet.poopCount++;
+                }
+
+                if (pet.poopCount >= 3 && !pet.isPoopForm) {
+                    pet.dirtyTicks = (pet.dirtyTicks || 0) + 1;
+                    if (pet.dirtyTicks >= 15) {
+                        pet.isPoopForm = true;
+                        unlockSpecial('poop');
+                        playTone('bad');
+                        setSpeech(t().poopTransform);
+                    }
+                } else if (pet.poopCount < 3) {
+                    pet.dirtyTicks = 0;
+                }
+
+                if (!pet.isSick && (pet.poopCount >= 2 || pet.hunger < 20 || pet.energy < 15)) {
+                    if (Math.random() < 0.12) {
+                        pet.isSick = true;
+                        playTone('bad');
+                    }
+                }
+            }
+
+            if (Math.random() < 0.3) {
+                setSpeech();
+            }
+
+            updateUI();
+            saveGame();
+        }, 3000);
+
+        // 啟動遊戲
+        window.onload = () => {
+            loadGame();
+            applyLanguageTexts();
+            updateUI();
+            setSpeech();
+        };
+    </script>
+</body>
+</html>
