@@ -1,0 +1,3353 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>辦公室暴走：狂掴波士 V18 (Office Rampage: Boss Slap V18)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090d16;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      color: #f8fafc;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    /* 街機立體按鈕手感 */
+    .arcade-btn {
+      transition: transform 0.035s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.05s ease;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.72), inset 0 2px 2px rgba(255, 255, 255, 0.35);
+    }
+    .arcade-btn:active,
+    .arcade-btn.pressed {
+      transform: translateY(4px) scale(0.95);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.72), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+      filter: brightness(1.16);
+    }
+
+    /* 自訂滑桿樣式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #334155;
+      height: 7px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #f59e0b;
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+    }
+  </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+  <!-- 寫字樓主畫布 -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- 頂部極簡街頭霸王連體血條 + 波士態度軟化度列 -->
+  <header class="fixed top-0 left-0 right-0 z-10 max-w-3xl mx-auto px-2 pt-1.5 pointer-events-none flex flex-col gap-1">
+    <div class="flex items-center gap-1.5">
+      <!-- 街霸雙向能量條總成 -->
+      <div class="flex-1 min-w-0 flex flex-col">
+        <!-- 名字、HP 與 Combo / 辭職信進度列 -->
+        <div class="flex justify-between items-end px-1 mb-0.5 text-[10px] font-black leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+          <div class="flex items-center gap-1.5">
+            <span id="hud-you-label" class="text-cyan-300 tracking-wide">你</span>
+            <span id="player-hp-text" class="text-yellow-200 tabular-nums">100/100</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="combo-num" class="text-[9px] font-black text-amber-300 tabular-nums">0 COMBO</span>
+            <span id="letter-badge" class="text-[9px] font-black text-rose-300 bg-slate-950/80 px-1.5 py-0.5 rounded border border-rose-400/50 tabular-nums">✉️ 0/3 (0/10)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="boss-hp-text" class="text-yellow-200 tabular-nums">1000/1000</span>
+            <span id="boss-name-hud" class="text-rose-400 truncate max-w-[64px] sm:max-w-[115px]">女波士</span>
+          </div>
+        </div>
+
+        <!-- 街霸雙向連體能量條 -->
+        <div class="relative flex items-center h-3.5 sm:h-4 bg-slate-950/90 border-2 border-amber-400/90 rounded-sm shadow-[0_2px_8px_rgba(0,0,0,0.75)] overflow-visible">
+          <!-- 左側：玩家 HP -->
+          <div class="flex-1 h-full bg-slate-900 overflow-hidden flex justify-end">
+            <div id="player-hp-bar" class="h-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 transition-all duration-75 shadow-[inset_0_1px_1px_rgba(255,255,255,0.65)]" style="width: 100%;"></div>
+          </div>
+
+          <!-- 中央街霸經典 KO 方塊徽章 -->
+          <div class="z-10 -mx-0.5 px-1.5 h-5 sm:h-5.5 bg-gradient-to-b from-amber-300 via-amber-500 to-red-600 border-2 border-slate-950 rounded-sm flex items-center justify-center shadow-md shrink-0">
+            <span id="ko-num" class="text-[10px] sm:text-[11px] font-black text-slate-950 tracking-tighter leading-none tabular-nums">KO 0</span>
+          </div>
+
+          <!-- 右側：波士 HP -->
+          <div class="flex-1 h-full bg-slate-900 overflow-hidden flex justify-start">
+            <div id="boss-hp-bar" class="h-full bg-gradient-to-l from-rose-500 via-red-400 to-amber-300 transition-all duration-75 shadow-[inset_0_1px_1px_rgba(255,255,255,0.65)]" style="width: 100%;"></div>
+          </div>
+        </div>
+
+        <!-- 波士態度軟化度列（手軟會倒扣變返強硬！） -->
+        <div class="mt-1 flex items-center gap-1.5 bg-slate-950/80 border border-slate-700/80 rounded px-1.5 py-0.5 shadow">
+          <span id="attitude-stage-badge" class="text-[9px] sm:text-[10px] font-black text-rose-400 shrink-0">💢 囂張刻薄</span>
+          <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="submission-bar" class="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-100" style="width: 0%;"></div>
+          </div>
+          <span id="submission-pct" class="text-[9px] font-black text-amber-200 tabular-nums shrink-0">軟化 0%</span>
+        </div>
+      </div>
+
+      <!-- 三個迷你圖示按鈕：語言切換、換相/造型設定、音效 -->
+      <div class="flex items-center gap-1 pointer-events-auto shrink-0 self-start mt-2.5">
+        <button id="btn-lang-hud" type="button" title="切換語言 Language" class="h-7 px-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-sky-400/75 text-[10px] font-black text-sky-300 flex items-center justify-center shadow active:scale-90 transition">
+          EN
+        </button>
+        <button id="btn-open-settings" type="button" title="換相與造型設定" class="w-7 h-7 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-amber-400/75 text-xs flex items-center justify-center shadow active:scale-90 transition">
+          📸
+        </button>
+        <button id="btn-mute" type="button" title="切換音效" class="w-7 h-7 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-600 text-xs flex items-center justify-center shadow active:scale-90 transition">
+          🔊
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 底部 4 大對稱按鍵：左一巴 / 掉雜物 / 擋格 / 右一巴 -->
+  <footer class="fixed bottom-0 left-0 right-0 z-10 max-w-3xl mx-auto px-2.5 pb-3.5 sm:pb-5 pointer-events-none flex flex-col gap-2">
+    <div class="grid grid-cols-4 gap-2 pointer-events-auto">
+      <!-- 1. 左一巴 -->
+      <button id="btn-left-slap" type="button" class="arcade-btn bg-gradient-to-b from-sky-500 to-blue-700 border border-sky-400 rounded-2xl py-2.5 sm:py-3.5 flex flex-col items-center justify-center text-white">
+        <span class="text-xl sm:text-2xl leading-none">👋</span>
+        <span id="lbl-left-slap" class="text-xs sm:text-sm font-black mt-1">左一巴</span>
+        <span class="text-[9px] sm:text-[10px] text-sky-200 opacity-85">[A]</span>
+      </button>
+
+      <!-- 2. 掉雜物 -->
+      <button id="btn-throw" type="button" class="arcade-btn bg-gradient-to-b from-purple-500 to-indigo-700 border border-purple-400 rounded-2xl py-2.5 sm:py-3.5 flex flex-col items-center justify-center text-white">
+        <span class="text-xl sm:text-2xl leading-none">📎</span>
+        <span id="lbl-throw" class="text-xs sm:text-sm font-black mt-1">掉雜物</span>
+        <span class="text-[9px] sm:text-[10px] text-purple-200 opacity-85">[E]</span>
+      </button>
+
+      <!-- 3. 擋格 -->
+      <button id="btn-guard" type="button" class="arcade-btn bg-gradient-to-b from-emerald-500 to-teal-700 border border-emerald-400 rounded-2xl py-2.5 sm:py-3.5 flex flex-col items-center justify-center text-white">
+        <span class="text-xl sm:text-2xl leading-none">🛡️</span>
+        <span id="lbl-guard" class="text-xs sm:text-sm font-black mt-1">擋格</span>
+        <span class="text-[9px] sm:text-[10px] text-emerald-200 opacity-85">[S]</span>
+      </button>
+
+      <!-- 4. 右一巴（擺最右邊） -->
+      <button id="btn-right-slap" type="button" class="arcade-btn bg-gradient-to-b from-rose-500 to-red-700 border border-rose-400 rounded-2xl py-2.5 sm:py-3.5 flex flex-col items-center justify-center text-white">
+        <span class="text-xl sm:text-2xl leading-none">💥</span>
+        <span id="lbl-right-slap" class="text-xs sm:text-sm font-black mt-1">右一巴</span>
+        <span class="text-[9px] sm:text-[10px] text-rose-200 opacity-85">[D]</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- MISSION COMPLETE 態度大逆轉・正式通關視窗 -->
+  <div id="victory-modal" class="hidden fixed inset-0 z-40 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-emerald-400 rounded-3xl max-w-sm w-full p-6 shadow-2xl text-white text-center">
+      <div class="text-5xl mb-2">🏳️🙇‍♂️🎉</div>
+      <h2 id="vic-title" class="text-2xl sm:text-3xl font-black text-emerald-400 tracking-wide mb-1">MISSION COMPLETE!</h2>
+      <p id="vic-subtitle" class="text-xs sm:text-sm text-amber-200 font-bold mb-4">波士態度 180° 大逆轉！跪低認錯即刻加雙糧＋永久免 OT！</p>
+
+      <div class="grid grid-cols-3 gap-2 bg-slate-800/80 border border-slate-700 rounded-2xl p-3 mb-5">
+        <div>
+          <div id="vic-time-label" class="text-[10px] font-bold text-slate-400">通關時間</div>
+          <div id="vic-time-val" class="text-lg font-black text-cyan-300 mt-0.5 tabular-nums">0s</div>
+        </div>
+        <div>
+          <div id="vic-ko-label" class="text-[10px] font-bold text-slate-400">打飛 K.O.</div>
+          <div id="vic-ko-val" class="text-lg font-black text-amber-400 mt-0.5 tabular-nums">0</div>
+        </div>
+        <div>
+          <div id="vic-combo-label" class="text-[10px] font-bold text-slate-400">最高連擊</div>
+          <div id="vic-combo-val" class="text-lg font-black text-rose-400 mt-0.5 tabular-nums">0</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-vic-replay" type="button" class="w-full arcade-btn bg-gradient-to-r from-emerald-500 to-green-600 text-white font-black text-base py-3 rounded-2xl tracking-wider">
+          🔄 重新挑戰新一局
+        </button>
+        <button id="btn-vic-endless" type="button" class="w-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 font-black text-xs py-2.5 rounded-xl transition">
+          🔥 進入無限發洩模式（繼續狂掴）
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER 遊戲結束結算視窗 -->
+  <div id="gameover-modal" class="hidden fixed inset-0 z-40 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-rose-500 rounded-3xl max-w-sm w-full p-6 shadow-2xl text-white text-center">
+      <div class="text-5xl mb-2">😵💼</div>
+      <h2 id="go-title" class="text-2xl sm:text-3xl font-black text-rose-400 tracking-wide mb-1">GAME OVER</h2>
+      <p id="go-subtitle" class="text-xs sm:text-sm text-slate-300 mb-4">你一時手軟俾波士反殺炒魷魚啦！</p>
+
+      <div class="grid grid-cols-2 gap-3 bg-slate-800/80 border border-slate-700 rounded-2xl p-3.5 mb-5">
+        <div>
+          <div id="go-ko-label" class="text-[11px] font-bold text-slate-400">累計打飛 K.O.</div>
+          <div id="go-ko-val" class="text-2xl font-black text-amber-400 mt-0.5 tabular-nums">0 次</div>
+        </div>
+        <div>
+          <div id="go-combo-label" class="text-[11px] font-bold text-slate-400">最高連擊紀錄</div>
+          <div id="go-combo-val" class="text-2xl font-black text-sky-400 mt-0.5 tabular-nums">0</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-retry-game" type="button" class="w-full arcade-btn bg-gradient-to-r from-emerald-500 to-green-600 text-white font-black text-base py-3 rounded-2xl tracking-wider">
+          🔄 即刻滿血再戰！
+        </button>
+        <button id="btn-go-settings" type="button" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs py-2.5 rounded-xl transition">
+          📸 換過個波士再打
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 造型與自訂相片設定彈窗 -->
+  <div id="settings-modal" class="fixed inset-0 z-30 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-slate-900 border-2 border-amber-500/85 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl text-white my-auto">
+      <div class="flex justify-between items-center mb-2">
+        <h2 id="modal-title" class="text-lg sm:text-xl font-black text-amber-400 flex items-center gap-2">
+          <span>📸</span> 波士造型與自訂相片
+        </h2>
+        <div class="flex items-center gap-2">
+          <button id="btn-lang-modal" type="button" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-black text-white shadow transition active:scale-95">
+            🌐 English
+          </button>
+          <button id="btn-close-modal" type="button" class="text-slate-400 hover:text-white text-2xl font-bold px-1 leading-none">&times;</button>
+        </div>
+      </div>
+
+      <p id="modal-desc" class="text-xs sm:text-sm text-slate-300 mb-3 leading-relaxed">
+        揀選預設「女波士」或「男波士」，或上載想打嘅人頭相片！連續進攻令波士<strong>態度軟化至 100%</strong> 再補最後一擊即可迫佢跪低認錯通關；每贏 10 次儲 1 封辭職信（儲滿 3 封射出大絕削半血），小心一停手軟化度就會倒扣！
+      </p>
+
+      <!-- 女波士 / 男波士 切換 -->
+      <div class="grid grid-cols-2 gap-2.5 mb-3.5">
+        <button id="btn-gender-female" type="button" class="py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm border-2 border-amber-400 bg-rose-600/90 text-white shadow transition active:scale-95 flex items-center justify-center gap-1.5">
+          <span>👩</span> <span id="lbl-female-btn">女波士</span>
+        </button>
+        <button id="btn-gender-male" type="button" class="py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm border-2 border-slate-600 bg-slate-800 text-slate-300 hover:text-white shadow transition active:scale-95 flex items-center justify-center gap-1.5">
+          <span>👨</span> <span id="lbl-male-btn">男波士</span>
+        </button>
+      </div>
+
+      <!-- 修長鵝蛋型頭像預覽與名稱輸入 -->
+      <div class="flex items-center gap-3.5 bg-slate-800/75 p-3 rounded-2xl border border-slate-700 mb-3.5">
+        <div class="w-20 h-32 rounded-full overflow-hidden border-4 border-amber-400 bg-slate-950 shrink-0 shadow-inner">
+          <canvas id="preview-canvas" width="144" height="224" class="w-full h-full"></canvas>
+        </div>
+        <div class="flex-1 space-y-2">
+          <div>
+            <label id="lbl-boss-name-input" class="block text-xs font-bold text-slate-300 mb-1">波士名稱</label>
+            <input type="text" id="input-name" maxlength="16" value="女波士"
+              class="w-full bg-slate-950 border border-slate-600 rounded-xl px-3 py-2 text-sm font-black text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <div class="flex gap-2">
+            <label class="flex-1 cursor-pointer bg-gradient-to-b from-amber-400 to-amber-600 hover:from-amber-300 hover:to-amber-500 text-slate-950 font-black text-xs py-2 px-2 rounded-xl text-center shadow transition active:scale-95">
+              <span id="lbl-upload-photo">📁 上載相片</span>
+              <input type="file" id="input-photo" accept="image/jpeg,image/png,image/webp,image/*" class="hidden" />
+            </label>
+            <button id="btn-reset-cartoon" type="button" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold text-xs px-2.5 py-2 rounded-xl transition">
+              <span id="lbl-reset-cartoon">還原卡通</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 縮放與 X/Y 位置微調滑桿 -->
+      <div class="space-y-2 bg-slate-800/75 p-3 rounded-2xl border border-slate-700 mb-4">
+        <div>
+          <div class="flex justify-between text-xs font-bold text-slate-300 mb-1">
+            <span id="lbl-zoom">🔍 縮放大小 (Zoom)</span>
+            <span id="val-zoom">115%</span>
+          </div>
+          <input type="range" id="slider-zoom" min="0.5" max="3.0" step="0.05" value="1.15" class="w-full" />
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold text-slate-300 mb-1">
+            <span id="lbl-offset-x">↔️ 左右移動 (X 軸)</span>
+            <span id="val-x">0</span>
+          </div>
+          <input type="range" id="slider-x" min="-140" max="140" step="2" value="0" class="w-full" />
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold text-slate-300 mb-1">
+            <span id="lbl-offset-y">↕️ 上下移動 (Y 軸)</span>
+            <span id="val-y">0</span>
+          </div>
+          <input type="range" id="slider-y" min="-140" max="140" step="2" value="0" class="w-full" />
+        </div>
+        <div class="flex justify-end pt-0.5">
+          <button id="btn-center-img" type="button" class="text-xs text-sky-400 hover:text-sky-300 font-bold">
+            <span id="lbl-center-img">置中對齊</span>
+          </button>
+        </div>
+      </div>
+
+      <button id="btn-start-game" type="button" class="w-full arcade-btn bg-gradient-to-r from-emerald-500 to-green-600 text-white font-black text-base sm:text-lg py-3 rounded-2xl tracking-wider">
+        🔔 敲鐘開掴！
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. 雙語字典系統 (Traditional Cantonese / English)
+     * ============================================================================
+     */
+    const I18N = {
+      zh: {
+        langBtnHud: 'EN',
+        langBtnModal: '🌐 English',
+        you: '你',
+        combo: (n) => `${n} COMBO`,
+        leftSlap: '左一巴',
+        throwJunk: '掉雜物',
+        guard: '擋格',
+        rightSlap: '右一巴',
+        attitudeStages: [
+          { badge: '💢 囂張刻薄', quotes: ['得你呢啲料？', '今晚全部重做！', '無得加薪！', '快啲同我 OT！'] },
+          { badge: '😰 開始淆底', quotes: ['喂…冷靜啲先！', '唔使咁激動呀？', '有話好商量…', '唔好打塊面…'] },
+          { badge: '🙇 卑躬求饒', quotes: ['我錯喇！唔好再打！', '下個月加人工畀你！', '聽日放假唔使 OT！', '大佬饒命呀！'] },
+          { badge: '🏳️ 跪低投降', quotes: ['我投降！即刻加雙糧！', '永久免 OT！你話事！'] }
+        ],
+        submissionLabel: (pct) => `軟化 ${Math.round(pct)}%`,
+        defenseLockLabel: (pct) => `🔒 防線死撐 ${Math.round(pct)}%`,
+        endlessBadge: '🔥 無限發洩模式',
+        attitudeSoftenToast: (stageName, quote) => `📉 波士態度轉變【${stageName}】：「${quote}」`,
+        attitudeHardenToast: (quote) => `⚠️ 你手軟啦！老細態度變返強硬：「${quote}」`,
+        defenseLockToast: '🔒 老細死撐防線啟動！快用【掉雜物】砸爛硬牌破防！',
+        defenseLayerCrackToast: (emoji, rem) => `${emoji} 砸碎一層硬牌！（剩餘 ${rem} 層）`,
+        defenseBreakToast: '💥 心理防線崩潰！老細態度大幅動搖！',
+        fakeMercyToast: '🎭 老細扮求饒偷襲！快按住【擋格】！',
+        finalBlowPrompt: '🔥 軟化度 100%！快補多一記 K.O. 或辭職信逼佢正式跪低！',
+        vicTitle: 'MISSION COMPLETE!',
+        vicSubtitle: '波士態度 180° 大逆轉！跪低認錯即刻加雙糧＋永久免 OT！',
+        vicTimeLabel: '通關時間',
+        vicKoLabel: '打飛 K.O.',
+        vicComboLabel: '最高連擊',
+        vicReplayBtn: '🔄 重新挑戰新一局',
+        vicEndlessBtn: '🔥 進入無限發洩模式（繼續狂掴）',
+        goTitle: 'GAME OVER',
+        goSubtitle: '你一時手軟俾波士反殺炒魷魚啦！',
+        goKoLabel: '累計打飛 K.O.',
+        goKoUnit: (n) => `${n} 次`,
+        goComboLabel: '最高連擊紀錄',
+        goRetryBtn: '🔄 即刻滿血再戰！',
+        goChangeBossBtn: '📸 換過個波士再打',
+        modalTitle: '波士造型與自訂相片',
+        modalDesc: '揀選預設「女波士」或「男波士」，或上載想打嘅人頭相片！連續進攻令波士態度軟化至 100% 再補最後一擊即可迫佢跪低認錯通關；每贏 10 次儲 1 封辭職信（儲滿 3 封射出大絕削半血），小心一停手軟化度就會倒扣！',
+        femaleBtn: '女波士',
+        maleBtn: '男波士',
+        bossNameLabel: '波士名稱',
+        defaultFemaleName: '女波士',
+        defaultMaleName: '男波士',
+        uploadPhoto: '📁 上載相片',
+        resetCartoon: '還原卡通',
+        zoom: '🔍 縮放大小 (Zoom)',
+        offsetX: '↔️ 左右移動 (X 軸)',
+        offsetY: '↕️ 上下移動 (Y 軸)',
+        centerImg: '置中對齊',
+        startBtn: '🔔 敲鐘開掴！',
+        applyBtn: '✅ 套用並繼續',
+        shieldTexts: ['全部重做', '今晚 OT', '周末開會', '無得加薪', '再改一版', '即刻交貨'],
+        letterLabel: '辭職信',
+        letterEarnedToast: (n) => `✉️ 贏夠10次！枱面獲得第 ${n}/3 封辭職信！`,
+        tripleLetterBanner: '🔥 三封辭職信終極大絕！老子唔撈啦！',
+        tripleLetterHitToast: (dmg) => `💥 辭職信三連發！削去一半 HP (-${dmg})＋態度大軟化！`,
+        startToast: '🔔 開掴！唔好手軟，一口氣打到老細態度軟化 100%！',
+        respawnToast: '🔄 波士企返起身！趁佢仲淆底繼續追擊！',
+        missToast: '💨 閃開咗！MISS!',
+        shieldBlockToast: (dmg, sign) => `📁 「${sign}」擋格 -${dmg} (快用掉雜物砸爛!)`,
+        critSlapToast: (dmg) => `⚡ 啪!! 完美反擊巴! -${dmg}`,
+        rightSlapToast: (dmg) => `💥 啪!! 右一巴重擊! -${dmg}`,
+        leftSlapToast: (dmg) => `啪! -${dmg}`,
+        junkMissToast: (name) => `💨 ${name}飛空咗！`,
+        junkBreakToast: (emoji, dmg, sign) => `${emoji} 砸爛「${sign}」! -${dmg}`,
+        junkHitToast: (emoji, name, dmg) => `${emoji} 掟中${name}! -${dmg}`,
+        warnToast: '⚠️ 黃光反擊！快按住擋格！',
+        perfectBlockToast: '⚡ 完美格擋！波士震驚軟化！',
+        blockToast: (dmg) => `🛡️ 擋格減傷！-${dmg}`,
+        playerHitToast: (dmg) => `💥 食咗波士一巴！-${dmg} (老細信心大增!)`,
+        gameOverToast: '😵 血量歸零！GAME OVER!',
+        koToast: (verb, count) => `💥 ${verb}!! 累計 ${count} 次！`,
+        koVerbSlap: '掴飛波士',
+        koVerbThrow: '砸飛波士',
+        items: [
+          { emoji: '☕', name: '熱咖啡杯', dmg: 55, color: '#fbbf24' },
+          { emoji: '📁', name: '厚文件夾', dmg: 52, color: '#60a5fa' },
+          { emoji: '⌨️', name: '機械鍵盤', dmg: 58, color: '#38bdf8' },
+          { emoji: '✂️', name: '重型釘書機', dmg: 55, color: '#f472b6' },
+          { emoji: '📱', name: '公司電話', dmg: 56, color: '#a78bfa' }
+        ]
+      },
+      en: {
+        langBtnHud: '粵',
+        langBtnModal: '🌐 粵語',
+        you: 'YOU',
+        combo: (n) => `${n} COMBO`,
+        leftSlap: 'Left Slap',
+        throwJunk: 'Throw Junk',
+        guard: 'Block',
+        rightSlap: 'Right Slap',
+        attitudeStages: [
+          { badge: '💢 Arrogant', quotes: ['Is that all you got?', 'REDO EVERYTHING!', 'NO RAISE FOR YOU!', 'OT TONIGHT!'] },
+          { badge: '😰 Shaken', quotes: ['H-Hey, calm down!', 'Let us talk nicely...', 'Watch the face!', 'Take a breath!'] },
+          { badge: '🙇 Pleading', quotes: ['I am sorry! Stop!', 'You get a raise next month!', 'No OT tomorrow!', 'Mercy please!'] },
+          { badge: '🏳️ Surrendered', quotes: ['I surrender! Double bonus!', 'No OT forever! You win!'] }
+        ],
+        submissionLabel: (pct) => `Submit ${Math.round(pct)}%`,
+        defenseLockLabel: (pct) => `🔒 Locked ${Math.round(pct)}%`,
+        endlessBadge: '🔥 ENDLESS VENTING',
+        attitudeSoftenToast: (stageName, quote) => `📉 Attitude Shift [${stageName}]: "${quote}"`,
+        attitudeHardenToast: (quote) => `⚠️ YOU HESITATED! Boss turns tough again: "${quote}"`,
+        defenseLockToast: '🔒 BOSS STUBBORN DEFENSE! Throw Junk to shatter armor!',
+        defenseLayerCrackToast: (emoji, rem) => `${emoji} Armor layer cracked! (${rem} left)`,
+        defenseBreakToast: '💥 DEFENSE SHATTERED! Boss morale crumbling!',
+        fakeMercyToast: '🎭 FAKE MERCY AMBUSH! HOLD BLOCK NOW!',
+        finalBlowPrompt: '🔥 100% SUBMISSION! Land one final K.O. or Resignation Letter!',
+        vicTitle: 'MISSION COMPLETE!',
+        vicSubtitle: 'Boss attitude 180° reversed! Surrendered with double bonus & zero OT!',
+        vicTimeLabel: 'Clear Time',
+        vicKoLabel: 'Total K.O.s',
+        vicComboLabel: 'Max Combo',
+        vicReplayBtn: '🔄 PLAY NEW ROUND',
+        vicEndlessBtn: '🔥 ENDLESS VENTING MODE',
+        goTitle: 'GAME OVER',
+        goSubtitle: 'You hesitated and got fired by the Boss!',
+        goKoLabel: 'Total K.O.s',
+        goKoUnit: (n) => `${n}`,
+        goComboLabel: 'Max Combo',
+        goRetryBtn: '🔄 FULL HP REMATCH!',
+        goChangeBossBtn: '📸 Change Boss & Retry',
+        modalTitle: 'Boss Style & Custom Photo',
+        modalDesc: 'Select Female Boss or Male Boss, or upload any face photo! Push Boss Submission to 100% and land a final K.O. to trigger the Surrender Ending. Every 10 K.O.s adds 1 Resignation Letter (3 letters = 50% HP slash). Hesitating drains Submission!',
+        femaleBtn: 'Female Boss',
+        maleBtn: 'Male Boss',
+        bossNameLabel: 'Boss Name',
+        defaultFemaleName: 'Female Boss',
+        defaultMaleName: 'Male Boss',
+        uploadPhoto: '📁 Upload Photo',
+        resetCartoon: 'Cartoon Default',
+        zoom: '🔍 Zoom Scale',
+        offsetX: '↔️ Horizontal (X)',
+        offsetY: '↕️ Vertical (Y)',
+        centerImg: 'Center Face',
+        startBtn: '🔔 RING BELL & SLAP!',
+        applyBtn: '✅ APPLY & RESUME',
+        shieldTexts: ['REDO ALL', 'OT TONIGHT', 'WEEKEND MTG', 'NO RAISE', 'FINAL V99', 'DUE NOW!'],
+        letterLabel: 'RESIGN',
+        letterEarnedToast: (n) => `✉️ 10 K.O.s! Resignation Letter ${n}/3 added to desk!`,
+        tripleLetterBanner: '🔥 TRIPLE RESIGNATION ULTIMATE! I QUIT!',
+        tripleLetterHitToast: (dmg) => `💥 3 LETTERS HIT! -50% HP (-${dmg}) & MASSIVE SUBMISSION!`,
+        startToast: '🔔 SLAP TIME! Do not hesitate—push Boss Submission to 100%!',
+        respawnToast: '🔄 Boss got back up! Keep pressing the advantage!',
+        missToast: '💨 DODGED! MISS!',
+        shieldBlockToast: (dmg, sign) => `📁 "${sign}" Blocked -${dmg} (Throw Junk to smash!)`,
+        critSlapToast: (dmg) => `⚡ PERFECT COUNTER SLAP! -${dmg}`,
+        rightSlapToast: (dmg) => `💥 HEAVY RIGHT SLAP! -${dmg}`,
+        leftSlapToast: (dmg) => `SLAP! -${dmg}`,
+        junkMissToast: (name) => `💨 ${name} missed!`,
+        junkBreakToast: (emoji, dmg, sign) => `${emoji} SMASHED "${sign}"! -${dmg}`,
+        junkHitToast: (emoji, name, dmg) => `${emoji} HIT WITH ${name.toUpperCase()}! -${dmg}`,
+        warnToast: '⚠️ YELLOW FLASH! HOLD BLOCK!',
+        perfectBlockToast: '⚡ PERFECT BLOCK! BOSS SHAKEN!',
+        blockToast: (dmg) => `🛡️ BLOCKED! -${dmg}`,
+        playerHitToast: (dmg) => `💥 SLAPPED BY BOSS! -${dmg} (BOSS REGAINS CONFIDENCE!)`,
+        gameOverToast: '😵 HP DEPLETED! GAME OVER!',
+        koToast: (verb, count) => `💥 ${verb}!! K.O. x${count}!`,
+        koVerbSlap: 'SLAPPED BOSS FLYING',
+        koVerbThrow: 'BLASTED BOSS FLYING',
+        items: [
+          { emoji: '☕', name: 'Hot Coffee', dmg: 55, color: '#fbbf24' },
+          { emoji: '📁', name: 'Thick Folder', dmg: 52, color: '#60a5fa' },
+          { emoji: '⌨️', name: 'Keyboard', dmg: 58, color: '#38bdf8' },
+          { emoji: '✂️', name: 'Stapler', dmg: 55, color: '#f472b6' },
+          { emoji: '📱', name: 'Office Phone', dmg: 56, color: '#a78bfa' }
+        ]
+      }
+    };
+
+    const avatar = {
+      lang: 'zh',
+      gender: 'FEMALE',
+      name: '女波士',
+      img: null,
+      zoom: 1.15,
+      offsetX: 0,
+      offsetY: 0
+    };
+
+    function t() {
+      return I18N[avatar.lang];
+    }
+
+    function getDefaultBossName() {
+      return avatar.gender === 'MALE' ? t().defaultMaleName : t().defaultFemaleName;
+    }
+
+    /**
+     * ============================================================================
+     * 2. Web Audio API 音效合成器
+     * ============================================================================
+     */
+    class OfficeSlapAudio {
+      constructor() {
+        this.ctx = null;
+        this.out = null;
+        this.muted = false;
+      }
+
+      ensure() {
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            this.ctx = new AC();
+            const comp = this.ctx.createDynamicsCompressor();
+            comp.threshold.setValueAtTime(-16, this.ctx.currentTime);
+            comp.knee.setValueAtTime(18, this.ctx.currentTime);
+            comp.ratio.setValueAtTime(10, this.ctx.currentTime);
+            comp.attack.setValueAtTime(0.002, this.ctx.currentTime);
+            comp.release.setValueAtTime(0.12, this.ctx.currentTime);
+
+            const master = this.ctx.createGain();
+            master.gain.setValueAtTime(0.85, this.ctx.currentTime);
+
+            comp.connect(master);
+            master.connect(this.ctx.destination);
+            this.out = comp;
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        } catch (e) {}
+      }
+
+      toggle() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      whoosh(freq = 270) {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(58, now + 0.08);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.18, now + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+          osc.connect(g);
+          g.connect(this.out);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        } catch (e) {}
+      }
+
+      slap(heavy = false, crit = false) {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          const len = Math.floor(this.ctx.sampleRate * (heavy ? 0.085 : 0.06));
+          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+          const ch = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.24));
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+
+          const filt = this.ctx.createBiquadFilter();
+          filt.type = 'bandpass';
+          filt.frequency.value = crit ? 2450 : heavy ? 1850 : 2200;
+          filt.Q.value = 1.35;
+
+          const ng = this.ctx.createGain();
+          ng.gain.setValueAtTime(0.001, now);
+          ng.gain.linearRampToValueAtTime(heavy ? 0.62 : 0.44, now + 0.004);
+          ng.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.085 : 0.06));
+
+          src.connect(filt);
+          filt.connect(ng);
+          ng.connect(this.out);
+          src.start(now);
+
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(crit ? 265 : heavy ? 195 : 235, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + (heavy ? 0.14 : 0.09));
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(heavy ? 0.40 : 0.26, now + 0.006);
+          g.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.15 : 0.10));
+          osc.connect(g);
+          g.connect(this.out);
+          osc.start(now);
+          osc.stop(now + (heavy ? 0.16 : 0.11));
+        } catch (e) {}
+      }
+
+      clatter() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          [520, 890, 1420].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = idx === 0 ? 'square' : 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.015);
+            osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + idx * 0.015 + 0.11);
+            g.gain.setValueAtTime(0.001, now + idx * 0.015);
+            g.gain.linearRampToValueAtTime(0.22, now + idx * 0.015 + 0.006);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.015 + 0.12);
+            osc.connect(g);
+            g.connect(this.out);
+            osc.start(now + idx * 0.015);
+            osc.stop(now + idx * 0.015 + 0.13);
+          });
+        } catch (e) {}
+      }
+
+      block() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(290, now);
+          osc.frequency.exponentialRampToValueAtTime(95, now + 0.08);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.18, now + 0.006);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+          osc.connect(g);
+          g.connect(this.out);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        } catch (e) {}
+      }
+
+      perfectParry() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          [1046.5, 1567.98].forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, now + idx * 0.045);
+            g.gain.setValueAtTime(0.001, now + idx * 0.045);
+            g.gain.linearRampToValueAtTime(0.28, now + idx * 0.045 + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.32);
+            osc.connect(g);
+            g.connect(this.out);
+            osc.start(now + idx * 0.045);
+            osc.stop(now + idx * 0.045 + 0.34);
+          });
+        } catch (e) {}
+      }
+
+      attitudeReboundSting() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          [311.13, 277.18].forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f, now + idx * 0.11);
+            g.gain.setValueAtTime(0.001, now + idx * 0.11);
+            g.gain.linearRampToValueAtTime(0.20, now + idx * 0.11 + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.22);
+            osc.connect(g);
+            g.connect(this.out);
+            osc.start(now + idx * 0.11);
+            osc.stop(now + idx * 0.11 + 0.24);
+          });
+        } catch (e) {}
+      }
+
+      victoryFanfare() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, now + idx * 0.09);
+            g.gain.setValueAtTime(0.001, now + idx * 0.09);
+            g.gain.linearRampToValueAtTime(0.28, now + idx * 0.09 + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.65);
+            osc.connect(g);
+            g.connect(this.out);
+            osc.start(now + idx * 0.09);
+            osc.stop(now + idx * 0.09 + 0.68);
+          });
+        } catch (e) {}
+      }
+
+      letterEarned() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          [659.25, 880, 1174.66].forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now + idx * 0.06);
+            g.gain.setValueAtTime(0.001, now + idx * 0.06);
+            g.gain.linearRampToValueAtTime(0.22, now + idx * 0.06 + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.35);
+            osc.connect(g);
+            g.connect(this.out);
+            osc.start(now + idx * 0.06);
+            osc.stop(now + idx * 0.06 + 0.38);
+          });
+        } catch (e) {}
+      }
+
+      tripleLetterUltimate() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f, now + idx * 0.045);
+            g.gain.setValueAtTime(0.001, now + idx * 0.045);
+            g.gain.linearRampToValueAtTime(0.24, now + idx * 0.045 + 0.012);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.45);
+            osc.connect(g);
+            g.connect(this.out);
+            osc.start(now + idx * 0.045);
+            osc.stop(now + idx * 0.045 + 0.48);
+          });
+        } catch (e) {}
+      }
+
+      dodge() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(280, now);
+          osc.frequency.exponentialRampToValueAtTime(590, now + 0.095);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.18, now + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.105);
+          osc.connect(g);
+          g.connect(this.out);
+          osc.start(now);
+          osc.stop(now + 0.11);
+        } catch (e) {}
+      }
+
+      warn() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(620, now);
+          osc.frequency.setValueAtTime(840, now + 0.055);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.13, now + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.connect(g);
+          g.connect(this.out);
+          osc.start(now);
+          osc.stop(now + 0.13);
+        } catch (e) {}
+      }
+
+      gameOverBuzzer() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          [220, 185, 146.8].forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f, now + idx * 0.14);
+            osc.frequency.exponentialRampToValueAtTime(f * 0.85, now + idx * 0.14 + 0.22);
+            g.gain.setValueAtTime(0.001, now + idx * 0.14);
+            g.gain.linearRampToValueAtTime(0.22, now + idx * 0.14 + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.25);
+            osc.connect(g);
+            g.connect(this.out);
+            osc.start(now + idx * 0.14);
+            osc.stop(now + idx * 0.14 + 0.27);
+          });
+        } catch (e) {}
+      }
+
+      bell() {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx || !this.out) return;
+        try {
+          const now = this.ctx.currentTime;
+          [880, 1318.5, 1760].forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(f, now);
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(0.20 / (i + 1), now + 0.012);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+            osc.connect(g);
+            g.connect(this.out);
+            osc.start(now);
+            osc.stop(now + 1.0);
+          });
+        } catch (e) {}
+      }
+    }
+
+    const sound = new OfficeSlapAudio();
+
+    /**
+     * ============================================================================
+     * 3. 修長鵝蛋型 (Narrow & Elongated Goose-Egg Oval) 頭像繪製系統
+     *    並支援根據波士態度階段（囂張 -> 淆底 -> 求饒 -> 投降）動態改變眉眼表情！
+     * ============================================================================
+     */
+    function traceElongatedOvalPath(ctx, rx, ry) {
+      ctx.beginPath();
+      ctx.moveTo(0, -ry);
+      ctx.bezierCurveTo(rx * 0.90, -ry, rx * 1.03, -ry * 0.16, rx * 0.85, ry * 0.44);
+      ctx.bezierCurveTo(rx * 0.68, ry * 0.89, rx * 0.30, ry, 0, ry);
+      ctx.bezierCurveTo(-rx * 0.30, ry, -rx * 0.68, ry * 0.89, -rx * 0.85, ry * 0.44);
+      ctx.bezierCurveTo(-rx * 1.03, -ry * 0.16, -rx * 0.90, -ry, 0, -ry);
+      ctx.closePath();
+    }
+
+    function drawMaleBossFace(ctx, rx, ry, hpRatio, isStunned, hitFlash, attitudeStage = 0) {
+      ctx.save();
+      const hurt = Math.max(0, 1 - hpRatio);
+      ctx.fillStyle = `rgb(248, ${Math.round(196 - hurt * 62)}, ${Math.round(156 - hurt * 70)})`;
+      ctx.fillRect(-rx * 1.25, -ry * 1.25, rx * 2.5, ry * 2.5);
+
+      // 三七分界油頭
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.ellipse(-rx * 0.36, -ry * 0.78, rx * 0.64, ry * 0.28, -0.22, Math.PI, Math.PI * 2);
+      ctx.ellipse(rx * 0.46, -ry * 0.76, rx * 0.54, ry * 0.25, 0.22, Math.PI, Math.PI * 2);
+      ctx.fill();
+
+      // 眉毛隨態度階段改變：0=倒八字惡眉，1=平直震驚眉，2+=八字求饒委屈眉
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = rx * 0.13;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (attitudeStage >= 2) {
+        ctx.moveTo(-rx * 0.66, -ry * 0.16);
+        ctx.lineTo(-rx * 0.18, -ry * 0.30);
+        ctx.moveTo(rx * 0.66, -ry * 0.16);
+        ctx.lineTo(rx * 0.18, -ry * 0.30);
+      } else if (attitudeStage === 1) {
+        ctx.moveTo(-rx * 0.64, -ry * 0.24);
+        ctx.lineTo(-rx * 0.18, -ry * 0.24);
+        ctx.moveTo(rx * 0.64, -ry * 0.24);
+        ctx.lineTo(rx * 0.18, -ry * 0.24);
+      } else {
+        ctx.moveTo(-rx * 0.66, -ry * 0.30);
+        ctx.lineTo(-rx * 0.18, -ry * 0.15);
+        ctx.moveTo(rx * 0.66, -ry * 0.30);
+        ctx.lineTo(rx * 0.18, -ry * 0.15);
+      }
+      ctx.stroke();
+
+      // 眼睛
+      if (isStunned || hitFlash > 0.35) {
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = rx * 0.095;
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.55, -ry * 0.11); ctx.lineTo(-rx * 0.25, ry * 0.05);
+        ctx.moveTo(-rx * 0.25, -ry * 0.11); ctx.lineTo(-rx * 0.55, ry * 0.05);
+        ctx.moveTo(rx * 0.25, -ry * 0.11); ctx.lineTo(rx * 0.55, ry * 0.05);
+        ctx.moveTo(rx * 0.55, -ry * 0.11); ctx.lineTo(rx * 0.25, ry * 0.05);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(-rx * 0.40, -ry * 0.04, rx * 0.20, ry * 0.10, 0, 0, Math.PI * 2);
+        ctx.ellipse(rx * 0.40, -ry * 0.04, rx * 0.20, ry * 0.10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        const pupilR = attitudeStage >= 2 ? rx * 0.11 : rx * 0.09;
+        ctx.beginPath();
+        ctx.arc(-rx * 0.38, -ry * 0.04, pupilR, 0, Math.PI * 2);
+        ctx.arc(rx * 0.38, -ry * 0.04, pupilR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 金絲眼鏡框
+      ctx.save();
+      if (hpRatio < 0.55 || attitudeStage >= 2) {
+        ctx.rotate((0.55 - Math.min(hpRatio, 0.35)) * 0.32);
+      }
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(-rx * 0.64, -ry * 0.15, rx * 0.50, ry * 0.22, 6);
+      ctx.roundRect(rx * 0.14, -ry * 0.15, rx * 0.50, ry * 0.22, 6);
+      ctx.moveTo(-rx * 0.14, -ry * 0.04);
+      ctx.lineTo(rx * 0.14, -ry * 0.04);
+      ctx.stroke();
+      ctx.restore();
+
+      // 紅鼻
+      ctx.fillStyle = '#e11d48';
+      ctx.beginPath();
+      ctx.ellipse(0, ry * 0.17, rx * 0.16, ry * 0.08, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 嘴巴隨態度改變
+      if (isStunned || hitFlash > 0.25) {
+        ctx.fillStyle = '#7f1d1d';
+        ctx.beginPath();
+        ctx.ellipse(0, ry * 0.47, rx * 0.24, ry * 0.14, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (attitudeStage >= 2) {
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.34, ry * 0.52);
+        ctx.quadraticCurveTo(0, ry * 0.38, rx * 0.34, ry * 0.52);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.36, ry * 0.47);
+        ctx.quadraticCurveTo(0, ry * 0.35, rx * 0.38, ry * 0.50);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawFemaleBossFace(ctx, rx, ry, hpRatio, isStunned, hitFlash, attitudeStage = 0) {
+      ctx.save();
+      const hurt = Math.max(0, 1 - hpRatio);
+      ctx.fillStyle = `rgb(253, ${Math.round(212 - hurt * 65)}, ${Math.round(184 - hurt * 75)})`;
+      ctx.fillRect(-rx * 1.25, -ry * 1.25, rx * 2.5, ry * 2.5);
+
+      // 兩側波浪捲髮與斜劉海
+      ctx.fillStyle = '#3b1d14';
+      ctx.beginPath();
+      ctx.ellipse(-rx * 0.88, ry * 0.12, rx * 0.28, ry * 0.86, -0.05, 0, Math.PI * 2);
+      ctx.ellipse(rx * 0.88, ry * 0.12, rx * 0.28, ry * 0.86, 0.05, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.ellipse(-rx * 0.25, -ry * 0.76, rx * 0.76, ry * 0.28, -0.20, Math.PI * 0.85, Math.PI * 2.15);
+      ctx.ellipse(rx * 0.50, -ry * 0.70, rx * 0.60, ry * 0.25, 0.32, Math.PI * 0.9, Math.PI * 2.1);
+      ctx.fill();
+
+      // 柳葉細眉隨態度改變
+      ctx.strokeStyle = '#29120c';
+      ctx.lineWidth = rx * 0.08;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (attitudeStage >= 2) {
+        ctx.moveTo(-rx * 0.64, -ry * 0.16);
+        ctx.quadraticCurveTo(-rx * 0.40, -ry * 0.24, -rx * 0.17, -ry * 0.28);
+        ctx.moveTo(rx * 0.64, -ry * 0.16);
+        ctx.quadraticCurveTo(rx * 0.40, -ry * 0.24, rx * 0.17, -ry * 0.28);
+      } else {
+        ctx.moveTo(-rx * 0.64, -ry * 0.22);
+        ctx.quadraticCurveTo(-rx * 0.40, -ry * 0.33, -rx * 0.17, -ry * 0.19);
+        ctx.moveTo(rx * 0.64, -ry * 0.22);
+        ctx.quadraticCurveTo(rx * 0.40, -ry * 0.33, rx * 0.17, -ry * 0.19);
+      }
+      ctx.stroke();
+
+      // 眼睛與眼睫毛
+      if (isStunned || hitFlash > 0.35) {
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = rx * 0.09;
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.54, -ry * 0.11); ctx.lineTo(-rx * 0.26, ry * 0.05);
+        ctx.moveTo(-rx * 0.26, -ry * 0.11); ctx.lineTo(-rx * 0.54, ry * 0.05);
+        ctx.moveTo(rx * 0.26, -ry * 0.11); ctx.lineTo(rx * 0.54, ry * 0.05);
+        ctx.moveTo(rx * 0.54, -ry * 0.11); ctx.lineTo(rx * 0.26, ry * 0.05);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(-rx * 0.38, -ry * 0.04, rx * 0.19, ry * 0.095, 0, 0, Math.PI * 2);
+        ctx.ellipse(rx * 0.38, -ry * 0.04, rx * 0.19, ry * 0.095, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#1e1b4b';
+        ctx.beginPath();
+        ctx.arc(-rx * 0.37, -ry * 0.04, rx * 0.09, 0, Math.PI * 2);
+        ctx.arc(rx * 0.37, -ry * 0.04, rx * 0.09, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.55, -ry * 0.06); ctx.lineTo(-rx * 0.66, -ry * 0.12);
+        ctx.moveTo(rx * 0.55, -ry * 0.06); ctx.lineTo(rx * 0.66, -ry * 0.12);
+        ctx.stroke();
+      }
+
+      // 貓眼金絲眼鏡框
+      ctx.save();
+      if (hpRatio < 0.55 || attitudeStage >= 2) {
+        ctx.rotate((0.55 - Math.min(hpRatio, 0.35)) * 0.32);
+      }
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 3.8;
+      ctx.beginPath();
+      ctx.roundRect(-rx * 0.62, -ry * 0.14, rx * 0.48, ry * 0.20, 8);
+      ctx.roundRect(rx * 0.14, -ry * 0.14, rx * 0.48, ry * 0.20, 8);
+      ctx.moveTo(-rx * 0.14, -ry * 0.04);
+      ctx.lineTo(rx * 0.14, -ry * 0.04);
+      ctx.stroke();
+      ctx.restore();
+
+      // 腮紅與美人痣
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(-rx * 0.48, ry * 0.16, rx * 0.18, ry * 0.07, 0, 0, Math.PI * 2);
+      ctx.ellipse(rx * 0.48, ry * 0.16, rx * 0.18, ry * 0.07, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#29120c';
+      ctx.beginPath();
+      ctx.arc(rx * 0.36, ry * 0.30, rx * 0.036, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 小鼻與紅唇
+      ctx.strokeStyle = '#c2410c';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, ry * 0.15, rx * 0.075, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+
+      if (isStunned || hitFlash > 0.25) {
+        ctx.fillStyle = '#9f1239';
+        ctx.beginPath();
+        ctx.ellipse(0, ry * 0.44, rx * 0.22, ry * 0.13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#e11d48';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      } else if (attitudeStage >= 2) {
+        ctx.strokeStyle = '#e11d48';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.28, ry * 0.48);
+        ctx.quadraticCurveTo(0, ry * 0.36, rx * 0.28, ry * 0.48);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#e11d48';
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.30, ry * 0.43);
+        ctx.quadraticCurveTo(-rx * 0.13, ry * 0.33, 0, ry * 0.38);
+        ctx.quadraticCurveTo(rx * 0.13, ry * 0.33, rx * 0.30, ry * 0.43);
+        ctx.quadraticCurveTo(0, ry * 0.56, -rx * 0.30, ry * 0.43);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawBossHead(ctx, cx, cy, rx, ry, opts = {}) {
+      const {
+        hpRatio = 1,
+        hitFlash = 0,
+        squashX = 1,
+        squashY = 1,
+        tilt = 0,
+        isStunned = false,
+        attitudeStage = 0
+      } = opts;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tilt);
+      ctx.scale(squashX, squashY);
+
+      // 雙耳與女波士金環耳飾
+      ctx.fillStyle = avatar.gender === 'MALE' ? '#eab38f' : '#f1c29b';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(-rx * 0.96, -ry * 0.02, rx * 0.16, ry * 0.16, -0.10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(rx * 0.96, -ry * 0.02, rx * 0.16, ry * 0.16, 0.10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (avatar.gender === 'FEMALE') {
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(-rx * 0.96, ry * 0.14, 9.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(rx * 0.96, ry * 0.14, 9.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 修長鵝蛋型頭像裁切區
+      ctx.save();
+      traceElongatedOvalPath(ctx, rx, ry);
+      ctx.clip();
+
+      if (avatar.img) {
+        const img = avatar.img;
+        const baseScale = Math.max((rx * 2) / img.width, (ry * 2) / img.height);
+        const s = baseScale * avatar.zoom;
+        const drawW = img.width * s;
+        const drawH = img.height * s;
+        const dx = -drawW / 2 + (avatar.offsetX / 100) * rx;
+        const dy = -drawH / 2 + (avatar.offsetY / 100) * ry;
+        ctx.drawImage(img, dx, dy, drawW, drawH);
+      } else if (avatar.gender === 'MALE') {
+        drawMaleBossFace(ctx, rx, ry, hpRatio, isStunned, hitFlash, attitudeStage);
+      } else {
+        drawFemaleBossFace(ctx, rx, ry, hpRatio, isStunned, hitFlash, attitudeStage);
+      }
+
+      // 受擊紅腫巴掌印
+      const redAlpha = Math.min(0.55, hitFlash * 0.45 + Math.max(0, (1 - hpRatio) * 0.25));
+      if (redAlpha > 0.02) {
+        ctx.fillStyle = `rgba(239, 68, 68, ${redAlpha})`;
+        ctx.fillRect(-rx * 1.25, -ry * 1.25, rx * 2.5, ry * 2.5);
+      }
+
+      // 左眼熊貓瘀青
+      if (hpRatio < 0.70) {
+        const alpha1 = Math.min(0.82, (0.70 - hpRatio) * 1.8);
+        const g1 = ctx.createRadialGradient(-rx * 0.38, -ry * 0.04, 2, -rx * 0.38, -ry * 0.04, rx * 0.32);
+        g1.addColorStop(0, `rgba(76, 29, 149, ${alpha1})`);
+        g1.addColorStop(0.6, `rgba(190, 24, 93, ${alpha1 * 0.65})`);
+        g1.addColorStop(1, 'rgba(76, 29, 149, 0)');
+        ctx.fillStyle = g1;
+        ctx.beginPath();
+        ctx.arc(-rx * 0.38, -ry * 0.04, rx * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 右眼熊貓瘀青
+      if (hpRatio < 0.45) {
+        const alpha2 = Math.min(0.75, (0.45 - hpRatio) * 2.0);
+        const g2 = ctx.createRadialGradient(rx * 0.38, -ry * 0.04, 2, rx * 0.38, -ry * 0.04, rx * 0.30);
+        g2.addColorStop(0, `rgba(76, 29, 149, ${alpha2})`);
+        g2.addColorStop(0.6, `rgba(190, 24, 93, ${alpha2 * 0.65})`);
+        g2.addColorStop(1, 'rgba(76, 29, 149, 0)');
+        ctx.fillStyle = g2;
+        ctx.beginPath();
+        ctx.arc(rx * 0.38, -ry * 0.04, rx * 0.30, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 交叉卡通膠布
+      if (hpRatio < 0.40) {
+        ctx.save();
+        ctx.translate(rx * 0.34, -ry * 0.34);
+        ctx.save();
+        ctx.rotate(0.55);
+        ctx.fillStyle = '#fde68a';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-rx * 0.26, -ry * 0.05, rx * 0.52, ry * 0.10, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        ctx.save();
+        ctx.rotate(-0.55);
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-rx * 0.26, -ry * 0.05, rx * 0.52, ry * 0.10, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // 修長鵝蛋型外描邊
+      traceElongatedOvalPath(ctx, rx, ry);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4.8;
+      ctx.stroke();
+
+      // 態度階段 >= 1 時額頭冒出冷汗滴
+      if (attitudeStage >= 1) {
+        const sweatBob = Math.sin(performance.now() * 0.012) * 3;
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.72, -ry * 0.55 + sweatBob);
+        ctx.quadraticCurveTo(-rx * 0.82, -ry * 0.38 + sweatBob, -rx * 0.72, -ry * 0.35 + sweatBob);
+        ctx.quadraticCurveTo(-rx * 0.62, -ry * 0.38 + sweatBob, -rx * 0.72, -ry * 0.55 + sweatBob);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 暈眩星星
+      if (isStunned) {
+        const now = performance.now() * 0.007;
+        for (let i = 0; i < 3; i++) {
+          const ang = now + (i * Math.PI * 2) / 3;
+          const sx = Math.cos(ang) * (rx * 0.95);
+          const sy = -ry * 1.04 + Math.sin(ang) * 14;
+          drawStarShape(ctx, sx, sy, 5, 14, 6, '#facc15');
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawStarShape(ctx, cx, cy, spikes, outerR, innerR, color) {
+      let rot = (Math.PI / 2) * 3;
+      const step = Math.PI / spikes;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - outerR);
+      for (let i = 0; i < spikes; i++) {
+        ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+        rot += step;
+        ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+        rot += step;
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#854d0e';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const previewCanvas = document.getElementById('preview-canvas');
+    const previewCtx = previewCanvas.getContext('2d');
+    function renderPreview() {
+      previewCtx.clearRect(0, 0, 144, 224);
+      drawBossHead(previewCtx, 72, 112, 56, 94, { hpRatio: 1 });
+    }
+
+    /**
+     * ============================================================================
+     * 4. 遊戲核心狀態、正中間 2 倍大寫 Code 手提電腦、態度轉變與心理防線系統
+     * ============================================================================
+     */
+    const STORAGE_KEY = 'office_slap_v18_letters';
+
+    function loadLetterProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            letters: Math.min(2, Math.max(0, parsed.letters || 0)),
+            winsTowardNext: Math.min(9, Math.max(0, parsed.winsTowardNext || 0))
+          };
+        }
+      } catch (e) {}
+      return { letters: 0, winsTowardNext: 0 };
+    }
+
+    function saveLetterProgress(letters, winsTowardNext) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ letters, winsTowardNext }));
+      } catch (e) {}
+    }
+
+    const savedProgress = loadLetterProgress();
+
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    function handleResize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', handleResize);
+    handleResize();
+
+    const state = {
+      phase: 'MODAL', // 'MODAL' | 'PLAYING' | 'VICTORY' | 'GAMEOVER'
+      endlessMode: false,
+      runElapsed: 0,
+      koCount: 0,
+      maxCombo: 0,
+      submission: 0, // 0..100 (波士軟化度，達 100% 且完成最終一擊先通關)
+      attitudeStage: 0, // 0: 囂張刻薄, 1: 開始淆底, 2: 卑躬求饒, 3: 跪低投降
+      defenseLockStage: 0, // 0: 未觸發, 1: 35%防線已破, 2: 70%防線已破
+      stubbornShieldHits: 0, // 死撐防線剩餘需要砸爛的硬牌層數
+      hesitationTimer: 0, // 玩家唔出手嘅手軟計時器
+      finalBlowReady: false,
+      currentQuote: '得你呢啲料？',
+      quoteTimer: 2.5,
+
+      resignationLetters: savedProgress.letters, // 0..2 (儲滿 3 封即刻觸發大絕)
+      winsTowardLetter: savedProgress.winsTowardNext, // 0..9 (每 10 勝獲得 1 封辭職信)
+
+      hitStop: 0,
+      shake: 0,
+      deskRattle: 0,
+      laptopGlitch: 0,
+      redFlash: 0,
+      goldFlash: 0,
+
+      player: {
+        hp: 100,
+        maxHp: 100,
+        blocking: false,
+        blockStartTime: 0,
+        slapType: null,
+        slapTimer: 0,
+        slapDur: 0,
+        slapHitDone: false,
+        queuedSlap: null,
+        combo: 0
+      },
+
+      boss: {
+        hp: 1000,
+        maxHp: 1000,
+        xOffset: 0,
+        targetX: 0,
+        bobPhase: 0,
+        aiState: 'EVADE_MOVE',
+        aiTimer: 0.35,
+        atkProg: 0,
+        dodgeDir: 0,
+        dodgeTimer: 0,
+        leanBack: 0,
+        hitFlash: 0,
+        squashX: 1,
+        squashY: 1,
+        tilt: 0,
+        koProg: 0,
+        shieldIdx: 0
+      },
+
+      particles: [],
+      projectiles: [],
+      letterProjectiles: [],
+      popups: []
+    };
+
+    function getStageFromSubmission(sub) {
+      if (sub >= 100) return 3;
+      if (sub >= 70) return 2;
+      if (sub >= 35) return 1;
+      return 0;
+    }
+
+    function pickQuoteForStage(stageIdx) {
+      const stages = t().attitudeStages;
+      const st = stages[Math.min(stageIdx, stages.length - 1)];
+      return st.quotes[Math.floor(Math.random() * st.quotes.length)];
+    }
+
+    function activateStubbornDefense() {
+      const b = state.boss;
+      b.aiState = 'STALLING';
+      b.leanBack = 0.38;
+      b.shieldIdx = (b.shieldIdx + 1) % t().shieldTexts.length;
+      b.aiTimer = 99;
+      sound.attitudeReboundSting();
+      state.laptopGlitch = 0.8;
+      triggerScreenHaptic(20, 60);
+      addPopup(t().defenseLockToast, W / 2, H * 0.26, '#60a5fa', 22);
+    }
+
+    function adjustSubmission(delta, allowVictoryTrigger = true) {
+      if (state.endlessMode) return;
+      const prevStage = state.attitudeStage;
+
+      if (delta > 0 && state.stubbornShieldHits > 0) {
+        return;
+      }
+
+      let nextSub = state.submission + delta;
+
+      if (delta > 0) {
+        if (state.defenseLockStage === 0 && state.submission < 35 && nextSub >= 35) {
+          nextSub = 35;
+          state.defenseLockStage = 1;
+          state.stubbornShieldHits = 2;
+          activateStubbornDefense();
+        } else if (state.defenseLockStage === 1 && state.submission < 70 && nextSub >= 70) {
+          nextSub = 70;
+          state.defenseLockStage = 2;
+          state.stubbornShieldHits = 3;
+          activateStubbornDefense();
+        }
+      }
+
+      state.submission = Math.max(0, Math.min(100, nextSub));
+      const newStage = getStageFromSubmission(state.submission);
+
+      if (newStage !== prevStage) {
+        state.attitudeStage = newStage;
+        const stages = t().attitudeStages;
+        const stInfo = stages[newStage];
+        const quote = pickQuoteForStage(newStage);
+        state.currentQuote = quote;
+        state.quoteTimer = 3.2;
+
+        if (newStage > prevStage) {
+          addPopup(t().attitudeSoftenToast(stInfo.badge, quote), W / 2, H * 0.24, '#34d399', 22);
+        } else {
+          sound.attitudeReboundSting();
+          state.redFlash = 0.45;
+          state.laptopGlitch = 0.75;
+          state.finalBlowReady = false;
+          triggerScreenHaptic(18, 55);
+          addPopup(t().attitudeHardenToast(quote), W / 2, H * 0.24, '#fb7185', 22);
+        }
+      }
+
+      if (state.submission >= 100 && !state.finalBlowReady) {
+        state.finalBlowReady = true;
+        addPopup(t().finalBlowPrompt, W / 2, H * 0.28, '#facc15', 23);
+      }
+
+      if (allowVictoryTrigger && state.submission >= 100 && state.boss.aiState === 'KO') {
+        triggerVictoryEnding();
+      }
+    }
+
+    function triggerScreenHaptic(intensity = 16, vibrateMs = 35) {
+      state.shake = Math.max(state.shake, intensity);
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(vibrateMs);
+        } catch (e) {}
+      }
+    }
+
+    function addPopup(text, x, y, color = '#ffffff', size = 24) {
+      state.popups.push({
+        text,
+        x,
+        y,
+        vy: -82,
+        color,
+        size,
+        life: 0.9,
+        alpha: 1
+      });
+    }
+
+    function addParticles(x, y, count, colors) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 140 + Math.random() * 360;
+        state.particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 90,
+          size: 3 + Math.random() * 5.5,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 0.25 + Math.random() * 0.22,
+          alpha: 1
+        });
+      }
+    }
+
+    function startNewRun(isFirst = true) {
+      state.endlessMode = false;
+      state.runElapsed = 0;
+      state.koCount = 0;
+      state.maxCombo = 0;
+      state.submission = 0;
+      state.attitudeStage = 0;
+      state.defenseLockStage = 0;
+      state.stubbornShieldHits = 0;
+      state.hesitationTimer = 0;
+      state.finalBlowReady = false;
+      state.currentQuote = pickQuoteForStage(0);
+      state.quoteTimer = 2.8;
+      state.player.combo = 0;
+
+      document.getElementById('gameover-modal').classList.add('hidden');
+      document.getElementById('victory-modal').classList.add('hidden');
+      reviveBoss(isFirst);
+    }
+
+    function reviveBoss(isFirst = false) {
+      state.phase = 'PLAYING';
+      state.hitStop = 0;
+      state.shake = 0;
+      state.deskRattle = 0;
+      state.laptopGlitch = 0;
+      state.redFlash = 0;
+      state.goldFlash = 0;
+      state.projectiles = [];
+
+      const p = state.player;
+      p.hp = p.maxHp;
+      p.blocking = false;
+      p.slapType = null;
+      p.queuedSlap = null;
+
+      const b = state.boss;
+      b.hp = b.maxHp;
+      b.xOffset = 0;
+      b.targetX = 0;
+      b.aiState = 'EVADE_MOVE';
+      b.aiTimer = 0.35;
+      b.atkProg = 0;
+      b.dodgeDir = 0;
+      b.dodgeTimer = 0;
+      b.leanBack = 0;
+      b.hitFlash = 0;
+      b.squashX = 1;
+      b.squashY = 1;
+      b.tilt = 0;
+      b.koProg = 0;
+      b.shieldIdx = 0;
+
+      document.getElementById('boss-name-hud').textContent = avatar.name || getDefaultBossName();
+      syncHUD();
+      sound.bell();
+      addPopup(isFirst ? t().startToast : t().respawnToast, W / 2, H * 0.36, '#facc15', 23);
+    }
+
+    function triggerVictoryEnding() {
+      if (state.phase === 'VICTORY') return;
+      state.phase = 'VICTORY';
+      state.attitudeStage = 3;
+      state.currentQuote = pickQuoteForStage(3);
+      state.player.blocking = false;
+      state.player.slapType = null;
+      state.goldFlash = 0.9;
+      sound.victoryFanfare();
+      triggerScreenHaptic(22, 90);
+      addParticles(W / 2, H * 0.36, 36, ['#34d399', '#facc15', '#38bdf8', '#ffffff']);
+      syncHUD();
+
+      const lang = t();
+      document.getElementById('vic-title').textContent = lang.vicTitle;
+      document.getElementById('vic-subtitle').textContent = lang.vicSubtitle;
+      document.getElementById('vic-time-label').textContent = lang.vicTimeLabel;
+      document.getElementById('vic-time-val').textContent = `${state.runElapsed.toFixed(1)}s`;
+      document.getElementById('vic-ko-label').textContent = lang.vicKoLabel;
+      document.getElementById('vic-ko-val').textContent = `${state.koCount}`;
+      document.getElementById('vic-combo-label').textContent = lang.vicComboLabel;
+      document.getElementById('vic-combo-val').textContent = `${state.maxCombo}`;
+      document.getElementById('btn-vic-replay').textContent = lang.vicReplayBtn;
+      document.getElementById('btn-vic-endless').textContent = lang.vicEndlessBtn;
+
+      setTimeout(() => {
+        if (state.phase === 'VICTORY') {
+          document.getElementById('victory-modal').classList.remove('hidden');
+        }
+      }, 650);
+    }
+
+    function launchTripleResignationUltimate() {
+      const b = state.boss;
+      if (b.aiState === 'KO' || state.phase !== 'PLAYING') return;
+
+      state.resignationLetters = 0;
+      saveLetterProgress(state.resignationLetters, state.winsTowardLetter);
+      syncHUD();
+
+      state.goldFlash = 0.85;
+      state.deskRattle = 1.4;
+      sound.tripleLetterUltimate();
+      triggerScreenHaptic(24, 90);
+      addPopup(t().tripleLetterBanner, W / 2, H * 0.28, '#facc15', 27);
+
+      const deskX = W * 0.80;
+      const deskY = H * 0.69;
+
+      for (let i = 0; i < 3; i++) {
+        state.letterProjectiles.push({
+          delay: i * 0.08,
+          prog: 0,
+          startX: deskX + (i - 1) * 16,
+          startY: deskY - i * 8,
+          rot: (i - 1) * 0.25,
+          rotSpd: (i % 2 === 0 ? 1 : -1) * 18,
+          isFinalStrike: i === 2
+        });
+      }
+    }
+
+    function resolveTripleLetterStrike() {
+      const b = state.boss;
+      if (b.aiState === 'KO') return;
+
+      if (b.aiState === 'STALLING') {
+        b.aiState = 'STUNNED';
+        b.aiTimer = 1.2;
+        b.leanBack = 0;
+      }
+
+      const halfHpDmg = Math.max(1, Math.ceil(b.hp * 0.5));
+      b.hp = Math.max(0, b.hp - halfHpDmg);
+
+      const headX = W / 2 + b.xOffset;
+      const headY = H * 0.35;
+
+      b.hitFlash = 1.0;
+      b.squashX = 1.42;
+      b.squashY = 0.66;
+      b.tilt = 0.42;
+
+      state.hitStop = 0.05;
+      state.laptopGlitch = 1.0;
+      triggerScreenHaptic(34, 130);
+      sound.slap(true, true);
+      addParticles(headX, headY, 28, ['#facc15', '#ffffff', '#fb7185', '#38bdf8']);
+      addPopup(t().tripleLetterHitToast(halfHpDmg), headX, headY - 96, '#fde047', 27);
+
+      if (state.stubbornShieldHits > 0) {
+        state.stubbornShieldHits = 0;
+        addPopup(t().defenseBreakToast, W / 2, H * 0.30, '#34d399', 23);
+      }
+
+      adjustSubmission(18, true);
+      syncHUD();
+
+      if (state.phase === 'PLAYING' && b.hp <= 0) {
+        handleBossKO(t().koVerbThrow);
+      }
+    }
+
+    function triggerGameOver() {
+      state.phase = 'GAMEOVER';
+      state.player.blocking = false;
+      state.player.slapType = null;
+      state.player.queuedSlap = null;
+      sound.gameOverBuzzer();
+      triggerScreenHaptic(30, 140);
+
+      const lang = t();
+      document.getElementById('go-title').textContent = lang.goTitle;
+      document.getElementById('go-subtitle').textContent = lang.goSubtitle;
+      document.getElementById('go-ko-label').textContent = lang.goKoLabel;
+      document.getElementById('go-ko-val').textContent = lang.goKoUnit(state.koCount);
+      document.getElementById('go-combo-label').textContent = lang.goComboLabel;
+      document.getElementById('go-combo-val').textContent = `${state.maxCombo}`;
+      document.getElementById('btn-retry-game').textContent = lang.goRetryBtn;
+      document.getElementById('btn-go-settings').textContent = lang.goChangeBossBtn;
+
+      setTimeout(() => {
+        if (state.phase === 'GAMEOVER') {
+          document.getElementById('gameover-modal').classList.remove('hidden');
+        }
+      }, 420);
+    }
+
+    function triggerSlap(type) {
+      if (state.phase !== 'PLAYING') return;
+      state.hesitationTimer = 0;
+      const p = state.player;
+      p.blocking = false;
+
+      if (p.slapType !== null) {
+        const prog = 1 - p.slapTimer / p.slapDur;
+        if (prog < 0.42) {
+          p.queuedSlap = type;
+          return;
+        }
+      }
+      executeSlapNow(type);
+    }
+
+    function setPlayerBlocking(active) {
+      if (state.phase !== 'PLAYING') return;
+      if (active) state.hesitationTimer = 0;
+      const p = state.player;
+      if (active && !p.blocking) {
+        p.slapType = null;
+        p.queuedSlap = null;
+        p.blockStartTime = performance.now();
+      }
+      p.blocking = active;
+    }
+
+    function executeSlapNow(type) {
+      const p = state.player;
+      const b = state.boss;
+      p.slapType = type;
+      p.slapDur = type === 'LEFT' ? 0.11 : 0.14;
+      p.slapTimer = p.slapDur;
+      p.slapHitDone = false;
+      p.queuedSlap = null;
+
+      sound.whoosh(type === 'LEFT' ? 320 : 250);
+
+      const stagePenalty = state.attitudeStage * 0.08;
+      const smartDodgeChance = Math.max(0.10, Math.min(0.50, 0.34 + p.combo * 0.025 - stagePenalty));
+      if (b.aiState !== 'KO' && b.aiState !== 'STUNNED' && b.aiState !== 'ATTACK' && b.aiState !== 'WARN' && b.dodgeTimer <= 0 && Math.random() < smartDodgeChance) {
+        const maxRange = Math.min(220, W * 0.32);
+        const dir = b.xOffset > 40 ? -1 : b.xOffset < -40 ? 1 : (Math.random() < 0.5 ? -1 : 1);
+        b.aiState = 'DODGING';
+        b.dodgeDir = dir;
+        b.dodgeTimer = 0.21;
+        b.targetX = Math.max(-maxRange, Math.min(maxRange, b.xOffset + dir * (145 + Math.random() * 55)));
+        b.leanBack = 0.24;
+        sound.dodge();
+      }
+    }
+
+    function triggerThrowItem() {
+      if (state.phase !== 'PLAYING') return;
+      state.hesitationTimer = 0;
+      const p = state.player;
+      p.blocking = false;
+
+      const items = t().items;
+      const item = items[Math.floor(Math.random() * items.length)];
+      sound.whoosh(360);
+      state.deskRattle = 0.5;
+
+      state.projectiles.push({
+        emoji: item.emoji,
+        name: item.name,
+        dmg: item.dmg,
+        color: item.color,
+        startX: W * (0.20 + Math.random() * 0.60),
+        startY: H * 0.75,
+        prog: 0,
+        rot: 0,
+        rotSpd: (Math.random() < 0.5 ? -1 : 1) * 14
+      });
+    }
+
+    function resolveSlapImpact() {
+      const p = state.player;
+      const b = state.boss;
+      if (b.aiState === 'KO' || state.phase !== 'PLAYING') return;
+
+      const headX = W / 2 + b.xOffset;
+      const headY = H * 0.35;
+      const type = p.slapType;
+
+      if (b.dodgeTimer > 0.05) {
+        p.combo = 0;
+        addPopup(t().missToast, headX, headY - 82, '#38bdf8', 24);
+        return;
+      }
+
+      if (b.aiState === 'STALLING') {
+        const chip = type === 'LEFT' ? 6 : 10;
+        const signText = t().shieldTexts[b.shieldIdx % t().shieldTexts.length];
+        b.hp = Math.max(0, b.hp - chip);
+        b.hitFlash = 0.35;
+        b.squashX = 1.12;
+        b.squashY = 0.90;
+        triggerScreenHaptic(12, 22);
+        state.deskRattle = 0.5;
+        sound.block();
+        addParticles(headX, headY + 20, 8, ['#93c5fd', '#ffffff']);
+        addPopup(t().shieldBlockToast(chip, signText), headX, headY - 88, '#93c5fd', 20);
+        if (b.hp <= 0) {
+          handleBossKO(t().koVerbSlap);
+        } else if (state.stubbornShieldHits <= 0 && Math.random() < 0.45) {
+          b.aiState = 'WARN';
+          b.targetX = 0;
+          b.leanBack = 0;
+          b.aiTimer = Math.max(0.48, 0.64 - (2 - state.attitudeStage) * 0.04);
+          sound.warn();
+          addPopup(t().warnToast, W / 2, H * 0.48, '#fb7185', 23);
+        }
+        return;
+      }
+
+      const isCrit = b.aiState === 'STUNNED' || b.aiState === 'WARN';
+      let dmg = type === 'LEFT' ? 30 : 44;
+      if (isCrit) dmg = Math.round(dmg * 1.45);
+      if (p.combo >= 8) dmg += 8;
+      if (p.combo >= 20) dmg += 14;
+
+      b.hp = Math.max(0, b.hp - dmg);
+      p.combo += 1;
+      if (p.combo > state.maxCombo) state.maxCombo = p.combo;
+
+      const subGain = (type === 'RIGHT' ? 0.85 : 0.55) + (isCrit ? 0.65 : 0);
+      adjustSubmission(subGain, true);
+      if (state.phase !== 'PLAYING') return;
+
+      b.hitFlash = 1.0;
+      const dirSign = type === 'LEFT' ? 1 : -1;
+      b.squashX = type === 'RIGHT' ? 1.32 : 1.24;
+      b.squashY = type === 'RIGHT' ? 0.74 : 0.80;
+      b.tilt = dirSign * (type === 'LEFT' ? 0.26 : 0.36);
+
+      if (type === 'RIGHT' || isCrit) {
+        state.hitStop = 0.028;
+        triggerScreenHaptic(22, 50);
+        state.deskRattle = 1.1;
+        state.laptopGlitch = Math.max(state.laptopGlitch, 0.45);
+        sound.slap(true, isCrit);
+        addParticles(headX, headY, 16, ['#facc15', '#fb923c', '#ef4444', '#ffffff']);
+        addPopup(
+          isCrit ? t().critSlapToast(dmg) : t().rightSlapToast(dmg),
+          headX,
+          headY - 92,
+          '#fde047',
+          26
+        );
+      } else {
+        state.hitStop = 0.016;
+        triggerScreenHaptic(16, 32);
+        state.deskRattle = 0.7;
+        sound.slap(false, false);
+        addParticles(headX, headY, 11, ['#fde047', '#ffffff', '#fb7185']);
+        addPopup(t().leftSlapToast(dmg), headX + (Math.random() - 0.5) * 44, headY - 76, '#ffffff', 24);
+      }
+
+      if (b.hp <= 0) {
+        handleBossKO(t().koVerbSlap);
+      }
+    }
+
+    function resolveProjectileImpact(pr) {
+      const p = state.player;
+      const b = state.boss;
+      if (b.aiState === 'KO' || state.phase !== 'PLAYING') return;
+
+      const headX = W / 2 + b.xOffset;
+      const headY = H * 0.35;
+
+      if (b.dodgeTimer > 0.06) {
+        addPopup(t().junkMissToast(pr.name), headX, headY - 82, '#38bdf8', 22);
+        return;
+      }
+
+      const brokeStall = b.aiState === 'STALLING';
+      const brokenSign = t().shieldTexts[b.shieldIdx % t().shieldTexts.length];
+      const isCrit = b.aiState === 'STUNNED' || b.aiState === 'WARN';
+
+      if (brokeStall) {
+        if (state.stubbornShieldHits > 1) {
+          state.stubbornShieldHits -= 1;
+          b.shieldIdx = (b.shieldIdx + 1) % t().shieldTexts.length;
+          b.hitFlash = 0.85;
+          b.squashX = 1.25;
+          b.squashY = 0.82;
+          sound.clatter();
+          triggerScreenHaptic(18, 45);
+          addParticles(headX, headY, 14, ['#60a5fa', '#ffffff', '#fde047']);
+          addPopup(t().defenseLayerCrackToast(pr.emoji, state.stubbornShieldHits), headX, headY - 92, '#60a5fa', 23);
+          return;
+        } else if (state.stubbornShieldHits === 1) {
+          state.stubbornShieldHits = 0;
+          b.aiState = 'STUNNED';
+          b.aiTimer = 1.4;
+          b.leanBack = 0;
+          addPopup(t().defenseBreakToast, W / 2, H * 0.30, '#34d399', 23);
+        } else {
+          b.aiState = 'EVADE_MOVE';
+          b.leanBack = 0;
+        }
+      }
+
+      let dmg = pr.dmg;
+      if (brokeStall || isCrit) dmg = Math.round(dmg * 1.4);
+      if (p.combo >= 8) dmg += 8;
+
+      b.hp = Math.max(0, b.hp - dmg);
+      p.combo += 1;
+      if (p.combo > state.maxCombo) state.maxCombo = p.combo;
+
+      adjustSubmission(brokeStall ? 2.4 : 1.1, true);
+      if (state.phase !== 'PLAYING') return;
+
+      b.hitFlash = 1.0;
+      b.squashX = 1.32;
+      b.squashY = 0.75;
+      b.tilt = (Math.random() < 0.5 ? -1 : 1) * 0.36;
+
+      state.hitStop = 0.028;
+      triggerScreenHaptic(22, 50);
+      state.deskRattle = 1.1;
+      state.laptopGlitch = Math.max(state.laptopGlitch, 0.55);
+      sound.clatter();
+      addParticles(headX, headY, 16, [pr.color, '#ffffff', '#fde047', '#fb7185']);
+      addPopup(
+        brokeStall ? t().junkBreakToast(pr.emoji, dmg, brokenSign) : t().junkHitToast(pr.emoji, pr.name, dmg),
+        headX,
+        headY - 92,
+        pr.color,
+        25
+      );
+
+      if (b.hp <= 0) {
+        handleBossKO(t().koVerbThrow);
+      }
+    }
+
+    function handleBossKO(verbText) {
+      const b = state.boss;
+      b.aiState = 'KO';
+      state.koCount += 1;
+      state.winsTowardLetter += 1;
+
+      state.hitStop = 0.045;
+      triggerScreenHaptic(32, 120);
+      state.deskRattle = 1.6;
+      state.laptopGlitch = 0.85;
+      addPopup(t().koToast(verbText, state.koCount), W / 2, H * 0.34, '#facc15', 34);
+
+      // 每贏 10 次獲得一封辭職信擺上枱面右邊，儲滿 3 封即刻觸發大絕
+      let earnedNewLetter = false;
+      if (state.winsTowardLetter >= 10) {
+        state.winsTowardLetter = 0;
+        state.resignationLetters += 1;
+        earnedNewLetter = true;
+        sound.letterEarned();
+        addPopup(t().letterEarnedToast(state.resignationLetters), W / 2, H * 0.44, '#fb7185', 24);
+      }
+      saveLetterProgress(Math.min(2, state.resignationLetters), state.winsTowardLetter);
+
+      // 每次 K.O. 推進軟化度 +8%（若軟化度已 100% 則直接觸發通關結局！）
+      adjustSubmission(8, true);
+      syncHUD();
+      if (state.phase !== 'PLAYING') return;
+
+      setTimeout(() => {
+        if (state.boss.aiState === 'KO' && state.phase === 'PLAYING') {
+          reviveBoss(false);
+          if (earnedNewLetter && state.resignationLetters >= 3) {
+            setTimeout(() => {
+              launchTripleResignationUltimate();
+            }, 350);
+          }
+        }
+      }, 1250);
+    }
+
+    function resolveBossAttackHit() {
+      const p = state.player;
+      const b = state.boss;
+      if (b.aiState === 'KO' || state.phase !== 'PLAYING') return;
+
+      if (p.blocking) {
+        const blockDuration = performance.now() - p.blockStartTime;
+        if (blockDuration <= 250) {
+          b.aiState = 'STUNNED';
+          b.aiTimer = 1.45;
+          sound.perfectParry();
+          triggerScreenHaptic(14, 40);
+          addParticles(W / 2, H * 0.55, 16, ['#34d399', '#fde047', '#ffffff']);
+          addPopup(t().perfectBlockToast, W / 2, H * 0.54, '#34d399', 25);
+          adjustSubmission(4.5, true);
+        } else {
+          const chip = 4;
+          p.hp = Math.max(0, p.hp - chip);
+          sound.block();
+          triggerScreenHaptic(9, 20);
+          addPopup(t().blockToast(chip), W / 2, H * 0.60, '#6ee7b7', 22);
+        }
+      } else {
+        const dmg = 18;
+        p.hp = Math.max(0, p.hp - dmg);
+        p.combo = 0;
+        sound.slap(true, false);
+        triggerScreenHaptic(24, 65);
+        state.redFlash = 0.65;
+        state.deskRattle = 1.3;
+        state.laptopGlitch = 1.0;
+        addPopup(t().playerHitToast(dmg), W / 2, H * 0.60, '#f87171', 25);
+
+        adjustSubmission(-16, false);
+      }
+
+      syncHUD();
+
+      if (p.hp <= 0) {
+        addPopup(t().gameOverToast, W / 2, H * 0.45, '#fb7185', 30);
+        triggerGameOver();
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 5. 主循環更新 (Update) — 含手軟計時反彈機制
+     * ============================================================================
+     */
+    function update(dt) {
+      if (state.phase !== 'PLAYING') return;
+
+      state.runElapsed += dt;
+
+      if (state.hitStop > 0) {
+        state.hitStop -= dt;
+        return;
+      }
+
+      state.shake = Math.max(0, state.shake - dt * 55);
+      state.deskRattle = Math.max(0, state.deskRattle - dt * 3.5);
+      state.laptopGlitch = Math.max(0, state.laptopGlitch - dt * 1.4);
+      state.redFlash = Math.max(0, state.redFlash - dt * 2.0);
+      state.goldFlash = Math.max(0, state.goldFlash - dt * 1.6);
+
+      const p = state.player;
+      const b = state.boss;
+
+      if (!state.endlessMode && b.aiState !== 'KO' && p.slapType === null && !p.blocking && state.submission > 0) {
+        state.hesitationTimer += dt;
+        if (state.hesitationTimer > 2.0) {
+          adjustSubmission(-dt * 11.5, false);
+        }
+      }
+
+      state.quoteTimer -= dt;
+      if (state.quoteTimer <= 0) {
+        state.currentQuote = pickQuoteForStage(state.attitudeStage);
+        state.quoteTimer = 2.6 + Math.random() * 1.2;
+      }
+
+      if (p.slapType !== null) {
+        p.slapTimer -= dt;
+        const prog = 1 - p.slapTimer / p.slapDur;
+        if (prog >= 0.42 && !p.slapHitDone) {
+          p.slapHitDone = true;
+          resolveSlapImpact();
+        }
+        if (p.slapTimer <= 0) {
+          p.slapType = null;
+          if (p.queuedSlap) {
+            const nextS = p.queuedSlap;
+            p.queuedSlap = null;
+            executeSlapNow(nextS);
+          }
+        }
+      }
+
+      b.bobPhase += dt * 7.8;
+      b.hitFlash = Math.max(0, b.hitFlash - dt * 4.5);
+      b.squashX += (1 - b.squashX) * Math.min(1, dt * 15);
+      b.squashY += (1 - b.squashY) * Math.min(1, dt * 15);
+      b.tilt += (0 - b.tilt) * Math.min(1, dt * 13);
+      b.leanBack += (0 - b.leanBack) * Math.min(1, dt * 9);
+
+      const moveSpeed = b.dodgeTimer > 0 ? 19 : 11.5;
+      b.xOffset += (b.targetX - b.xOffset) * Math.min(1, dt * moveSpeed);
+
+      if (b.dodgeTimer > 0) {
+        b.dodgeTimer -= dt;
+        b.tilt = b.dodgeDir * 0.28;
+        if (b.dodgeTimer <= 0) {
+          b.dodgeTimer = 0;
+          b.dodgeDir = 0;
+          b.aiState = 'EVADE_MOVE';
+          b.aiTimer = 0.22 + Math.random() * 0.22;
+        }
+      }
+
+      const stageSpeedMod = state.attitudeStage === 0 ? 1.12 : state.attitudeStage === 1 ? 1.0 : 0.86;
+
+      if (b.aiState === 'KO') {
+        b.koProg = Math.min(1, b.koProg + dt * 1.45);
+      } else if (b.aiState === 'STUNNED') {
+        b.aiTimer -= dt;
+        b.tilt = Math.sin(performance.now() * 0.025) * 0.26;
+        if (b.aiTimer <= 0) {
+          b.aiState = 'EVADE_MOVE';
+          b.aiTimer = 0.32;
+        }
+      } else if (b.aiState === 'WARN') {
+        b.aiTimer -= dt;
+        if (b.aiTimer <= 0) {
+          b.aiState = 'ATTACK';
+          b.atkProg = 0;
+          sound.whoosh(180);
+        }
+      } else if (b.aiState === 'ATTACK') {
+        const atkSpeed = Math.min(5.6, (4.3 + state.koCount * 0.18) * stageSpeedMod);
+        b.atkProg += dt * atkSpeed;
+        if (b.atkProg >= 0.48 && b.atkProg < 0.75) {
+          b.atkProg = 0.76;
+          resolveBossAttackHit();
+        }
+        if (b.atkProg >= 1.0) {
+          b.aiState = 'EVADE_MOVE';
+          b.aiTimer = Math.max(0.24, 0.38 - state.koCount * 0.015) + Math.random() * 0.22;
+        }
+      } else if (b.dodgeTimer <= 0) {
+        b.aiTimer -= dt;
+        if (b.aiTimer <= 0) {
+          const maxRange = Math.min(220, W * 0.32);
+          const roll = Math.random();
+          const aggressiveBias = state.attitudeStage === 0 ? 0.14 : 0;
+          if (roll < 0.28 - aggressiveBias * 0.5) {
+            b.aiState = 'EVADE_MOVE';
+            b.targetX = (Math.random() * 2 - 1) * maxRange;
+            b.aiTimer = 0.24 + Math.random() * 0.20;
+          } else if (roll < 0.54) {
+            b.aiState = 'STALLING';
+            b.leanBack = 0.36;
+            const count = t().shieldTexts.length;
+            b.shieldIdx = (b.shieldIdx + 1 + Math.floor(Math.random() * (count - 1))) % count;
+            b.aiTimer = 0.68 + Math.random() * 0.38;
+          } else {
+            b.aiState = 'WARN';
+            b.targetX = 0;
+            b.leanBack = 0;
+            b.aiTimer = Math.max(0.48, (0.64 - state.koCount * 0.02) / stageSpeedMod);
+            sound.warn();
+            if (state.attitudeStage >= 1 && Math.random() < 0.55) {
+              state.currentQuote = pickQuoteForStage(2);
+              addPopup(t().fakeMercyToast, W / 2, H * 0.48, '#f472b6', 23);
+            } else {
+              addPopup(t().warnToast, W / 2, H * 0.48, '#fb7185', 23);
+            }
+          }
+        }
+      }
+
+      for (let i = state.projectiles.length - 1; i >= 0; i--) {
+        const pr = state.projectiles[i];
+        pr.prog += dt * 4.6;
+        pr.rot += pr.rotSpd * dt;
+        if (pr.prog >= 1.0) {
+          resolveProjectileImpact(pr);
+          state.projectiles.splice(i, 1);
+        }
+      }
+
+      for (let i = state.letterProjectiles.length - 1; i >= 0; i--) {
+        const lp = state.letterProjectiles[i];
+        if (lp.delay > 0) {
+          lp.delay -= dt;
+          continue;
+        }
+        lp.prog += dt * 3.4;
+        lp.rot += lp.rotSpd * dt;
+        if (lp.prog >= 1.0) {
+          const headX = W / 2 + b.xOffset;
+          const headY = H * 0.35;
+          addParticles(headX, headY, 10, ['#facc15', '#ffffff', '#ef4444']);
+          if (lp.isFinalStrike) {
+            resolveTripleLetterStrike();
+          } else {
+            sound.slap(false, true);
+            triggerScreenHaptic(14, 30);
+          }
+          state.letterProjectiles.splice(i, 1);
+        }
+      }
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 560 * dt;
+        pt.life -= dt;
+        pt.alpha = Math.max(0, pt.life * 2.5);
+        if (pt.life <= 0) state.particles.splice(i, 1);
+      }
+
+      for (let i = state.popups.length - 1; i >= 0; i--) {
+        const pp = state.popups[i];
+        pp.y += pp.vy * dt;
+        pp.life -= dt;
+        pp.alpha = Math.min(1, pp.life * 2.2);
+        if (pp.life <= 0) state.popups.splice(i, 1);
+      }
+
+      syncHUD();
+    }
+
+    function syncHUD() {
+      const p = state.player;
+      const b = state.boss;
+      const lang = t();
+
+      document.getElementById('hud-you-label').textContent = lang.you;
+      document.getElementById('player-hp-text').textContent = `${p.hp}/${p.maxHp}`;
+      document.getElementById('player-hp-bar').style.width = `${(p.hp / p.maxHp) * 100}%`;
+
+      document.getElementById('ko-num').textContent = `KO ${state.koCount}`;
+      document.getElementById('combo-num').textContent = lang.combo(p.combo);
+      document.getElementById('letter-badge').textContent = `✉️ ${state.resignationLetters}/3 (${state.winsTowardLetter}/10)`;
+
+      document.getElementById('boss-hp-text').textContent = `${b.hp}/${b.maxHp}`;
+      document.getElementById('boss-hp-bar').style.width = `${(b.hp / b.maxHp) * 100}%`;
+
+      const stageBadge = document.getElementById('attitude-stage-badge');
+      const subBar = document.getElementById('submission-bar');
+      const subPct = document.getElementById('submission-pct');
+
+      if (state.endlessMode) {
+        stageBadge.textContent = lang.endlessBadge;
+        stageBadge.className = 'text-[9px] sm:text-[10px] font-black text-amber-300 shrink-0';
+        subBar.style.width = '100%';
+        subPct.textContent = '∞';
+      } else {
+        const stInfo = lang.attitudeStages[state.attitudeStage];
+        stageBadge.textContent = stInfo.badge;
+        const badgeColors = [
+          'text-rose-400',
+          'text-amber-300',
+          'text-sky-300',
+          'text-emerald-400'
+        ];
+        stageBadge.className = `text-[9px] sm:text-[10px] font-black ${badgeColors[state.attitudeStage]} shrink-0`;
+        subBar.style.width = `${state.submission}%`;
+        subPct.textContent = state.stubbornShieldHits > 0
+          ? lang.defenseLockLabel(state.submission)
+          : lang.submissionLabel(state.submission);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 6. 寫字樓場景、修長鵝蛋臉波士、正中間 2 倍大寫 Code 手提電腦與對白氣泡繪製
+     * ============================================================================
+     */
+    function render() {
+      ctx.save();
+
+      if (state.shake > 0.35) {
+        ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+      }
+
+      drawOfficeBackground();
+      drawSuitedBoss();
+      drawBossAttitudeBubble();
+      drawOfficeDeskForeground();
+      drawProjectiles();
+      drawLetterProjectiles();
+      drawParticlesAndPopups();
+      drawPlayerSlapHands();
+
+      ctx.restore();
+
+      if (state.redFlash > 0.01) {
+        ctx.fillStyle = `rgba(220, 38, 38, ${state.redFlash * 0.52})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      if (state.goldFlash > 0.01) {
+        ctx.fillStyle = `rgba(250, 204, 21, ${state.goldFlash * 0.38})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+
+    function drawOfficeBackground() {
+      const wallGrad = ctx.createLinearGradient(0, 0, 0, H * 0.66);
+      wallGrad.addColorStop(0, '#cbd5e1');
+      wallGrad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = wallGrad;
+      ctx.fillRect(-120, 0, W + 240, H * 0.66);
+
+      // 落地玻璃窗與城市天際線
+      const winX = W * 0.14;
+      const winY = H * 0.08;
+      const winW = W * 0.72;
+      const winH = H * 0.44;
+
+      const skyGrad = ctx.createLinearGradient(0, winY, 0, winY + winH);
+      skyGrad.addColorStop(0, '#38bdf8');
+      skyGrad.addColorStop(1, '#bae6fd');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(winX, winY, winW, winH);
+
+      const bWidths = [0.13, 0.17, 0.12, 0.19, 0.15, 0.16];
+      const bHeights = [0.55, 0.80, 0.48, 0.86, 0.64, 0.72];
+      let bx = winX + 8;
+      for (let i = 0; i < bWidths.length; i++) {
+        const bw = winW * bWidths[i];
+        const bh = winH * bHeights[i];
+        ctx.fillStyle = i % 2 === 0 ? '#64748b' : '#475569';
+        ctx.fillRect(bx, winY + winH - bh, bw - 4, bh);
+        bx += bw;
+      }
+
+      // 百葉簾
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.78)';
+      for (let sy = winY + 8; sy < winY + winH * 0.28; sy += 11) {
+        ctx.fillRect(winX, sy, winW, 5);
+      }
+
+      // 窗框
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(winX, winY, winW, winH);
+      ctx.beginPath();
+      ctx.moveTo(winX + winW * 0.33, winY);
+      ctx.lineTo(winX + winW * 0.33, winY + winH);
+      ctx.moveTo(winX + winW * 0.67, winY);
+      ctx.lineTo(winX + winW * 0.67, winY + winH);
+      ctx.stroke();
+
+      // 文件櫃
+      const cabX = W * 0.03;
+      const cabY = H * 0.28;
+      const cabW = Math.max(46, W * 0.085);
+      const cabH = H * 0.34;
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 3;
+      ctx.fillRect(cabX, cabY, cabW, cabH);
+      ctx.strokeRect(cabX, cabY, cabW, cabH);
+      for (let d = 1; d <= 3; d++) {
+        const dy = cabY + (cabH / 3) * d;
+        ctx.beginPath();
+        ctx.moveTo(cabX, dy);
+        ctx.lineTo(cabX + cabW, dy);
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(cabX + cabW * 0.35, dy - cabH / 6 - 3, cabW * 0.3, 6);
+      }
+
+      // 地毯地板
+      const horizonY = H * 0.60;
+      const floorGrad = ctx.createLinearGradient(0, horizonY, 0, H);
+      floorGrad.addColorStop(0, '#475569');
+      floorGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(-120, horizonY, W + 240, H - horizonY);
+    }
+
+    function drawBossAttitudeBubble() {
+      const b = state.boss;
+      if (b.aiState === 'KO' || state.phase === 'MODAL') return;
+
+      const scale = Math.min(W, H) / 680;
+      const headX = W / 2 + b.xOffset;
+      const bubbleX = Math.max(115, Math.min(W - 115, headX + 125 * scale));
+      const bubbleY = Math.max(96, H * 0.21);
+
+      const borderColors = ['#ef4444', '#f59e0b', '#38bdf8', '#10b981'];
+      const bCol = borderColors[state.attitudeStage] || '#ef4444';
+
+      ctx.save();
+      ctx.translate(bubbleX, bubbleY);
+
+      ctx.font = '900 13px "Inter", -apple-system, BlinkMacSystemFont, "PingFang HK", sans-serif';
+      const txt = state.currentQuote;
+      const tw = ctx.measureText(txt).width;
+      const bw = Math.max(110, tw + 26);
+      const bh = 32;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = bCol;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = bCol;
+      ctx.beginPath();
+      ctx.moveTo(-bw / 2 + 6, bh / 2 - 2);
+      ctx.lineTo(-bw / 2 - 10, bh / 2 + 8);
+      ctx.lineTo(-bw / 2 + 18, bh / 2 - 1);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, 0, 1);
+
+      ctx.restore();
+    }
+
+    function drawCenterDoubleCodingLaptop(ctx, centerX, baseY, w, h) {
+      ctx.save();
+      ctx.translate(centerX - w / 2, baseY);
+
+      const glow = ctx.createRadialGradient(w * 0.5, -h * 0.45, 10, w * 0.5, -h * 0.45, w * 0.9);
+      if (state.laptopGlitch > 0.1) {
+        glow.addColorStop(0, 'rgba(239, 68, 68, 0.48)');
+        glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      } else {
+        glow.addColorStop(0, 'rgba(56, 189, 248, 0.42)');
+        glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      }
+      ctx.fillStyle = glow;
+      ctx.fillRect(-w * 0.25, -h * 1.2, w * 1.5, h * 1.6);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(0, -h, w, h, [11, 11, 2, 2]);
+      ctx.fill();
+      ctx.stroke();
+
+      const pad = 7;
+      const sw = w - pad * 2;
+      const sh = h - pad * 2;
+      ctx.fillStyle = state.laptopGlitch > 0.1 ? '#450a0a' : '#090d16';
+      ctx.beginPath();
+      ctx.roundRect(pad, -h + pad, sw, sh, 5);
+      ctx.fill();
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(pad, -h + pad, sw, 14);
+      ['#ef4444', '#facc15', '#22c55e'].forEach((dotCol, idx) => {
+        ctx.fillStyle = dotCol;
+        ctx.beginPath();
+        ctx.arc(pad + 9 + idx * 9, -h + pad + 7, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 8px monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('boss_rampage.ts', pad + 38, -h + pad + 7);
+
+      if (state.laptopGlitch > 0.1) {
+        ctx.fillStyle = '#f87171';
+        ctx.font = '900 18px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('COMPILE ERR!', pad + sw * 0.5, -h * 0.45);
+      } else {
+        const now = performance.now() * 0.0024;
+        const linePatterns = [
+          [{ c: '#c084fc', len: 0.22 }, { c: '#38bdf8', len: 0.34 }, { c: '#fde047', len: 0.20 }],
+          [{ c: '#94a3b8', len: 0.12 }, { c: '#34d399', len: 0.50 }, { c: '#fb7185', len: 0.16 }],
+          [{ c: '#94a3b8', len: 0.14 }, { c: '#fb7185', len: 0.26 }, { c: '#38bdf8', len: 0.36 }],
+          [{ c: '#94a3b8', len: 0.20 }, { c: '#fde047', len: 0.44 }],
+          [{ c: '#c084fc', len: 0.18 }, { c: '#34d399', len: 0.38 }, { c: '#38bdf8', len: 0.20 }],
+          [{ c: '#38bdf8', len: 0.28 }, { c: '#f472b6', len: 0.30 }]
+        ];
+
+        const startY = -h + pad + 20;
+        const rowH = (sh - 34) / linePatterns.length;
+
+        for (let r = 0; r < linePatterns.length; r++) {
+          const lineNum = ((r + Math.floor(now)) % 99) + 1;
+          const patIdx = (r + Math.floor(now)) % linePatterns.length;
+          const row = linePatterns[patIdx];
+          const cy = startY + r * rowH;
+
+          ctx.fillStyle = '#475569';
+          ctx.font = '700 7.5px monospace';
+          ctx.textAlign = 'right';
+          ctx.fillText(String(lineNum).padStart(2, '0'), pad + 16, cy + 2);
+
+          let cx = pad + 22;
+          row.forEach((seg) => {
+            const segW = Math.max(6, (sw - 34) * seg.len);
+            ctx.fillStyle = seg.c;
+            ctx.beginPath();
+            ctx.roundRect(cx, cy, segW, 4.5, 2);
+            ctx.fill();
+            cx += segW + 4;
+          });
+
+          if (r === linePatterns.length - 1 && Math.floor(performance.now() * 0.006) % 2 === 0) {
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(cx, cy - 1, 3.5, 7);
+          }
+        }
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(pad, -pad - 11, sw, 11);
+        ctx.fillStyle = '#34d399';
+        ctx.font = '700 7.5px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`> submit: ${Math.round(state.submission)}% | UTF-8`, pad + 6, -pad - 5.5);
+      }
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(w, 0);
+      ctx.lineTo(w + 16, 15);
+      ctx.lineTo(-16, 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(10, 3);
+      ctx.lineTo(w - 10, 3);
+      ctx.lineTo(w + 4, 10);
+      ctx.lineTo(-4, 10);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawStackedResignationLetters(ctx, baseX, baseY, count) {
+      if (count <= 0) return;
+      const lang = t();
+
+      for (let i = 0; i < count; i++) {
+        ctx.save();
+        const ox = i * 5;
+        const oy = -i * 7;
+        const rot = (i - 1) * 0.06;
+        ctx.translate(baseX + ox, baseY + oy);
+        ctx.rotate(rot);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-34, -18, 68, 36, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#dc2626';
+        ctx.font = '900 11px "Inter", -apple-system, BlinkMacSystemFont, "PingFang HK", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lang.letterLabel, 0, -4);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(-20, 6, 40, 2.5);
+
+        ctx.restore();
+      }
+    }
+
+    function drawOfficeDeskForeground() {
+      const rattleY = state.deskRattle > 0 ? Math.sin(performance.now() * 0.09) * 5.5 * state.deskRattle : 0;
+      const deskY = H * 0.67 + rattleY;
+
+      ctx.save();
+      const deskGrad = ctx.createLinearGradient(0, deskY, 0, H);
+      deskGrad.addColorStop(0, '#92400e');
+      deskGrad.addColorStop(0.22, '#78350f');
+      deskGrad.addColorStop(1, '#451a03');
+      ctx.fillStyle = deskGrad;
+      ctx.strokeStyle = '#271003';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(W * 0.04, deskY, W * 0.92, H - deskY + 25, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      const paperBounce = state.deskRattle * -6.5;
+
+      // 左側小盆栽
+      const plantX = W * 0.13;
+      const plantY = deskY + 12 + paperBounce;
+      ctx.fillStyle = '#16a34a';
+      ctx.beginPath();
+      ctx.ellipse(plantX - 6, plantY - 18, 8, 15, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(plantX + 6, plantY - 18, 8, 15, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d97706';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(plantX - 12, plantY - 8, 24, 20, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // 正中間位 2 倍大寫 Code 手提電腦
+      const lapW = Math.min(220, Math.max(154, W * 0.29));
+      const lapH = lapW * 0.60;
+      drawCenterDoubleCodingLaptop(ctx, W * 0.50, deskY + 14 + paperBounce * 0.6, lapW, lapH);
+
+      // 右側儲起嘅「辭職信」
+      const letterCount = Math.min(3, state.resignationLetters);
+      if (letterCount > 0) {
+        drawStackedResignationLetters(ctx, W * 0.80, deskY + 14 + paperBounce, letterCount);
+      }
+
+      ctx.restore();
+    }
+
+    function drawSuitedBoss() {
+      const b = state.boss;
+      const isMale = avatar.gender === 'MALE';
+      const scale = Math.min(W, H) / 680;
+      const bobY = Math.sin(b.bobPhase) * 8 * scale;
+
+      const cx = W / 2 + b.xOffset;
+      const baseY = H * 0.68 + bobY + b.koProg * (H * 0.55);
+
+      ctx.save();
+      ctx.translate(cx, baseY);
+      if (b.koProg > 0) ctx.rotate(b.koProg * 0.88);
+
+      let atkScale = 1;
+      if (b.aiState === 'WARN') atkScale = 0.94;
+      if (b.aiState === 'ATTACK') atkScale = 1 + Math.sin(b.atkProg * Math.PI) * 0.24;
+      ctx.scale(scale * atkScale, scale * atkScale);
+
+      if (isMale) {
+        const suitGrad = ctx.createLinearGradient(0, -215, 0, 55);
+        suitGrad.addColorStop(0, '#1e293b');
+        suitGrad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = suitGrad;
+        ctx.strokeStyle = '#020617';
+        ctx.lineWidth = 5;
+
+        ctx.beginPath();
+        ctx.moveTo(-152, -172);
+        ctx.quadraticCurveTo(0, -205, 152, -172);
+        ctx.lineTo(126, 55);
+        ctx.lineTo(-126, 55);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(-50, -182);
+        ctx.lineTo(50, -182);
+        ctx.lineTo(0, -35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-14, -178);
+        ctx.lineTo(14, -178);
+        ctx.lineTo(9, -152);
+        ctx.lineTo(19, -58);
+        ctx.lineTo(0, -34);
+        ctx.lineTo(-19, -58);
+        ctx.lineTo(-9, -152);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#3b1d14';
+        ctx.strokeStyle = '#1c0a06';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(-142, -328, 284, 212, 74);
+        ctx.fill();
+        ctx.stroke();
+
+        const suitGrad = ctx.createLinearGradient(0, -215, 0, 55);
+        suitGrad.addColorStop(0, '#881337');
+        suitGrad.addColorStop(1, '#4c0519');
+        ctx.fillStyle = suitGrad;
+        ctx.strokeStyle = '#1f020a';
+        ctx.lineWidth = 5;
+
+        ctx.beginPath();
+        ctx.moveTo(-136, -172);
+        ctx.quadraticCurveTo(0, -200, 136, -172);
+        ctx.lineTo(108, -45);
+        ctx.lineTo(120, 55);
+        ctx.lineTo(-120, 55);
+        ctx.lineTo(-108, -45);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.moveTo(-48, -182);
+        ctx.lineTo(48, -182);
+        ctx.lineTo(0, -45);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        for (let i = -4; i <= 4; i++) {
+          const px = i * 9.5;
+          const py = -168 + (16 - i * i) * 1.1;
+          ctx.beginPath();
+          ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // 修長鵝蛋型波士頭像（rx=106, ry=166）
+      const headRx = 106;
+      const headRy = 166;
+      const headY = -325 - b.leanBack * 38;
+
+      if (b.dodgeTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.28;
+        ctx.translate(-b.dodgeDir * 45, 0);
+        drawBossHead(ctx, 0, headY, headRx, headRy, {
+          hpRatio: b.hp / b.maxHp,
+          tilt: b.tilt * 0.6,
+          attitudeStage: state.attitudeStage
+        });
+        ctx.restore();
+      }
+
+      const headScale = 1 - b.leanBack * 0.16;
+      ctx.save();
+      ctx.scale(headScale, headScale);
+      drawBossHead(ctx, 0, headY, headRx, headRy, {
+        hpRatio: b.hp / b.maxHp,
+        hitFlash: b.hitFlash,
+        squashX: b.squashX,
+        squashY: b.squashY,
+        tilt: b.tilt,
+        isStunned: b.aiState === 'STUNNED' || b.hp < b.maxHp * 0.25 || b.aiState === 'KO',
+        attitudeStage: state.attitudeStage
+      });
+      ctx.restore();
+
+      // 雙手
+      let lx = -162, ly = -80;
+      let rx = 162, ry = -80, rs = 1.0;
+
+      if (b.aiState === 'STALLING') {
+        lx = -175; ly = -230;
+        rx = 175; ry = -230;
+      } else if (b.dodgeTimer > 0) {
+        lx = -174 - b.dodgeDir * 25; ly = -120;
+        rx = 174 - b.dodgeDir * 25; ry = -120;
+      } else if (b.aiState === 'WARN') {
+        rx = 188; ry = -250; rs = 1.2;
+      } else if (b.aiState === 'ATTACK') {
+        const ext = Math.sin(b.atkProg * Math.PI);
+        rx = 188 - ext * 170;
+        ry = -250 + ext * 105;
+        rs = 1 + ext * 1.48;
+      }
+
+      drawBossHand(ctx, lx, ly, 46, false);
+
+      if (b.aiState === 'WARN') {
+        ctx.save();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.arc(rx, ry, 66, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      drawBossHand(ctx, rx, ry, 46 * rs, true);
+
+      // 超大藍色文件牌（隨機輪換 6 大激死人金句）
+      if (b.aiState === 'STALLING') {
+        ctx.save();
+        ctx.fillStyle = state.stubbornShieldHits > 0 ? '#1d4ed8' : '#2563eb';
+        ctx.strokeStyle = state.stubbornShieldHits > 0 ? '#facc15' : '#0f172a';
+        ctx.lineWidth = state.stubbornShieldHits > 0 ? 6 : 5;
+        ctx.beginPath();
+        ctx.roundRect(-170, -315, 340, 168, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(-158, -303, 316, 144, 10);
+        ctx.stroke();
+
+        const texts = t().shieldTexts;
+        const shieldText = texts[b.shieldIdx % texts.length];
+        const fontSize = avatar.lang === 'en'
+          ? (shieldText.length > 9 ? 36 : 44)
+          : (shieldText.length > 4 ? 46 : 56);
+        ctx.font = `900 ${fontSize}px "Inter", -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 8;
+        ctx.strokeText(shieldText, 0, -231);
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(shieldText, 0, -231);
+
+        if (state.stubbornShieldHits > 0) {
+          ctx.fillStyle = '#fef08a';
+          ctx.font = '900 18px "Inter", -apple-system, BlinkMacSystemFont, "PingFang HK", sans-serif';
+          ctx.fillText(`🛡️ x${state.stubbornShieldHits}`, 0, -175);
+        }
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawBossHand(ctx, x, y, r, flip) {
+      const isMale = avatar.gender === 'MALE';
+      ctx.save();
+      ctx.translate(x, y);
+      if (flip) ctx.scale(-1, 1);
+
+      ctx.fillStyle = isMale ? '#eab38f' : '#f1c29b';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.5;
+
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.72, -r * 0.95, r * 1.44, r * 1.65, r * 0.45);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!isMale) {
+        ctx.fillStyle = '#e11d48';
+        [-0.52, -0.17, 0.17, 0.52].forEach((fx) => {
+          ctx.beginPath();
+          ctx.arc(r * fx, -r * 0.85, r * 0.11, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      ctx.fillStyle = isMale ? '#f8fafc' : '#fffbeb';
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.65, r * 0.52, r * 1.3, r * 0.28, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isMale ? '#1e293b' : '#881337';
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.72, r * 0.74, r * 1.44, r * 0.45, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawPlayerSlapHands() {
+      const p = state.player;
+      const bob = Math.sin(performance.now() * 0.006) * 5;
+      const size = Math.min(W, H) * 0.135;
+
+      let lx = W * 0.23;
+      let ly = H * 0.81 + bob;
+      let ls = 1.0;
+      let lTilt = -0.15;
+
+      let rx = W * 0.77;
+      let ry = H * 0.81 - bob;
+      let rs = 1.0;
+      let rTilt = 0.15;
+
+      if (p.blocking) {
+        lx = W * 0.37;
+        ly = H * 0.56;
+        ls = 1.14;
+        lTilt = 0.22;
+        rx = W * 0.63;
+        ry = H * 0.56;
+        rs = 1.14;
+        rTilt = -0.22;
+      }
+
+      if (p.slapType !== null) {
+        const prog = 1 - p.slapTimer / p.slapDur;
+        const arc = Math.sin(prog * Math.PI);
+
+        if (p.slapType === 'LEFT') {
+          lx = W * 0.23 + arc * (W * 0.28);
+          ly = H * 0.81 - arc * (H * 0.40);
+          ls = 1.05 - arc * 0.22;
+          lTilt = -0.15 + arc * 0.85;
+        } else if (p.slapType === 'RIGHT') {
+          rx = W * 0.77 - arc * (W * 0.28);
+          ry = H * 0.81 - arc * (H * 0.40);
+          rs = 1.05 - arc * 0.22;
+          rTilt = 0.15 - arc * 0.85;
+        }
+      }
+
+      drawFPOpenPalm(ctx, lx, ly, size * ls, false, lTilt);
+      drawFPOpenPalm(ctx, rx, ry, size * rs, true, rTilt);
+    }
+
+    function drawFPOpenPalm(ctx, x, y, r, isRight, tilt = 0) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt);
+      if (isRight) ctx.scale(-1, 1);
+
+      const armGrad = ctx.createLinearGradient(0, 0, 0, r * 2.2);
+      armGrad.addColorStop(0, '#f1c29b');
+      armGrad.addColorStop(1, '#d99b6c');
+      ctx.fillStyle = armGrad;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.48, r * 0.45, r * 0.96, r * 1.9, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f5cba7';
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.78, -r * 0.45, r * 1.56, r * 1.15, r * 0.42);
+      ctx.fill();
+      ctx.stroke();
+
+      const fingers = [
+        { fx: -r * 0.62, fy: -r * 0.85, fw: r * 0.30, fh: r * 0.68, rot: -0.14 },
+        { fx: -r * 0.26, fy: -r * 1.02, fw: r * 0.32, fh: r * 0.82, rot: -0.04 },
+        { fx: r * 0.10, fy: -r * 1.05, fw: r * 0.33, fh: r * 0.85, rot: 0.04 },
+        { fx: r * 0.46, fy: -r * 0.92, fw: r * 0.31, fh: r * 0.75, rot: 0.12 }
+      ];
+
+      fingers.forEach((f) => {
+        ctx.save();
+        ctx.translate(f.fx, f.fy + f.fh * 0.5);
+        ctx.rotate(f.rot);
+        ctx.beginPath();
+        ctx.roundRect(-f.fw * 0.5, -f.fh * 0.5, f.fw, f.fh, f.fw * 0.48);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
+    function drawProjectiles() {
+      const b = state.boss;
+      const targetX = W / 2 + b.xOffset;
+      const targetY = H * 0.35;
+
+      state.projectiles.forEach((pr) => {
+        const t = pr.prog;
+        const curX = pr.startX + (targetX - pr.startX) * t;
+        const arcLift = Math.sin(t * Math.PI) * (H * 0.18);
+        const curY = pr.startY + (targetY - pr.startY) * t - arcLift;
+        const scale = 1.35 - t * 0.55;
+
+        ctx.save();
+        ctx.translate(curX, curY);
+        ctx.rotate(pr.rot);
+        ctx.scale(scale, scale);
+
+        ctx.font = '52px -apple-system, BlinkMacSystemFont, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pr.emoji, 0, 0);
+        ctx.restore();
+      });
+    }
+
+    function drawLetterProjectiles() {
+      const b = state.boss;
+      const lang = t();
+      const targetX = W / 2 + b.xOffset;
+      const targetY = H * 0.35;
+
+      state.letterProjectiles.forEach((lp) => {
+        if (lp.delay > 0) return;
+        const prog = lp.prog;
+        const curX = lp.startX + (targetX - lp.startX) * prog;
+        const arcLift = Math.sin(prog * Math.PI) * (H * 0.22);
+        const curY = lp.startY + (targetY - lp.startY) * prog - arcLift;
+        const scale = 1.2 + Math.sin(prog * Math.PI) * 0.35;
+
+        ctx.save();
+        ctx.translate(curX, curY);
+        ctx.rotate(lp.rot);
+        ctx.scale(scale, scale);
+
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.roundRect(-48, -26, 96, 52, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#dc2626';
+        ctx.font = '900 15px "Inter", -apple-system, BlinkMacSystemFont, "PingFang HK", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lang.letterLabel, 0, -5);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '900 11px "Inter", -apple-system, BlinkMacSystemFont, "PingFang HK", sans-serif';
+        ctx.fillText('50% HP!', 0, 12);
+
+        ctx.restore();
+      });
+    }
+
+    function drawParticlesAndPopups() {
+      state.particles.forEach((pt) => {
+        ctx.save();
+        ctx.globalAlpha = pt.alpha;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      state.popups.forEach((pp) => {
+        ctx.save();
+        ctx.globalAlpha = pp.alpha;
+        ctx.font = `900 ${pp.size}px "Inter", -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#070913';
+        ctx.lineWidth = 5;
+        ctx.strokeText(pp.text, pp.x, pp.y);
+        ctx.fillStyle = pp.color;
+        ctx.fillText(pp.text, pp.x, pp.y);
+        ctx.restore();
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 7. 鍵盤、滑鼠、觸控按鈕、雙語與相片設定彈窗綁定
+     * ============================================================================
+     */
+    window.addEventListener('keydown', (e) => {
+      if (state.phase !== 'PLAYING') return;
+      const k = e.key.toLowerCase();
+      if (k === 'a' || k === 'arrowleft') triggerSlap('LEFT');
+      if (k === 'd' || k === 'arrowright') triggerSlap('RIGHT');
+      if (k === 'e' || k === 'q') triggerThrowItem();
+      if (k === 's' || k === 'shift' || k === 'arrowdown') setPlayerBlocking(true);
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 's' || k === 'shift' || k === 'arrowdown') setPlayerBlocking(false);
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (state.phase !== 'PLAYING') return;
+      if (e.button === 0) triggerSlap('LEFT');
+      if (e.button === 2) triggerSlap('RIGHT');
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    function bindTapBtn(id, fn) {
+      const el = document.getElementById(id);
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        el.classList.add('pressed');
+        fn();
+      });
+      const up = () => el.classList.remove('pressed');
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointerleave', up);
+      el.addEventListener('pointercancel', up);
+    }
+
+    bindTapBtn('btn-left-slap', () => triggerSlap('LEFT'));
+    bindTapBtn('btn-throw', () => triggerThrowItem());
+    bindTapBtn('btn-right-slap', () => triggerSlap('RIGHT'));
+
+    const guardBtn = document.getElementById('btn-guard');
+    guardBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      guardBtn.classList.add('pressed');
+      setPlayerBlocking(true);
+    });
+    const releaseGuard = () => {
+      guardBtn.classList.remove('pressed');
+      setPlayerBlocking(false);
+    };
+    guardBtn.addEventListener('pointerup', releaseGuard);
+    guardBtn.addEventListener('pointerleave', releaseGuard);
+    guardBtn.addEventListener('pointercancel', releaseGuard);
+
+    // 設定彈窗與語言控制
+    const settingsModal = document.getElementById('settings-modal');
+    const photoInput = document.getElementById('input-photo');
+    const nameInput = document.getElementById('input-name');
+    const sZoom = document.getElementById('slider-zoom');
+    const sX = document.getElementById('slider-x');
+    const sY = document.getElementById('slider-y');
+    const btnGenderFemale = document.getElementById('btn-gender-female');
+    const btnGenderMale = document.getElementById('btn-gender-male');
+    const btnStartGame = document.getElementById('btn-start-game');
+
+    let hasStartedOnce = false;
+
+    function applyLanguageUI() {
+      const lang = t();
+      document.getElementById('btn-lang-hud').textContent = lang.langBtnHud;
+      document.getElementById('btn-lang-modal').textContent = lang.langBtnModal;
+      document.getElementById('lbl-left-slap').textContent = lang.leftSlap;
+      document.getElementById('lbl-throw').textContent = lang.throwJunk;
+      document.getElementById('lbl-guard').textContent = lang.guard;
+      document.getElementById('lbl-right-slap').textContent = lang.rightSlap;
+
+      document.getElementById('modal-title').innerHTML = `<span>📸</span> ${lang.modalTitle}`;
+      document.getElementById('modal-desc').textContent = lang.modalDesc;
+      document.getElementById('lbl-female-btn').textContent = lang.femaleBtn;
+      document.getElementById('lbl-male-btn').textContent = lang.maleBtn;
+      document.getElementById('lbl-boss-name-input').textContent = lang.bossNameLabel;
+      document.getElementById('lbl-upload-photo').textContent = lang.uploadPhoto;
+      document.getElementById('lbl-reset-cartoon').textContent = lang.resetCartoon;
+      document.getElementById('lbl-zoom').textContent = lang.zoom;
+      document.getElementById('lbl-offset-x').textContent = lang.offsetX;
+      document.getElementById('lbl-offset-y').textContent = lang.offsetY;
+      document.getElementById('lbl-center-img').textContent = lang.centerImg;
+      btnStartGame.textContent = hasStartedOnce ? lang.applyBtn : lang.startBtn;
+
+      state.currentQuote = pickQuoteForStage(state.attitudeStage);
+      document.getElementById('boss-name-hud').textContent = avatar.name;
+      syncHUD();
+    }
+
+    function toggleLanguage() {
+      const prevLang = I18N[avatar.lang];
+      const wasDefaultFemale = nameInput.value.trim() === prevLang.defaultFemaleName;
+      const wasDefaultMale = nameInput.value.trim() === prevLang.defaultMaleName;
+
+      avatar.lang = avatar.lang === 'zh' ? 'en' : 'zh';
+      const nextLang = t();
+
+      if (wasDefaultFemale) {
+        nameInput.value = nextLang.defaultFemaleName;
+      } else if (wasDefaultMale) {
+        nameInput.value = nextLang.defaultMaleName;
+      }
+      avatar.name = nameInput.value.trim() || getDefaultBossName();
+
+      applyLanguageUI();
+    }
+
+    document.getElementById('btn-lang-hud').addEventListener('click', toggleLanguage);
+    document.getElementById('btn-lang-modal').addEventListener('click', toggleLanguage);
+
+    function syncGenderButtonsUI() {
+      if (avatar.gender === 'MALE') {
+        btnGenderMale.className = 'py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm border-2 border-amber-400 bg-sky-600/90 text-white shadow transition active:scale-95 flex items-center justify-center gap-1.5';
+        btnGenderFemale.className = 'py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm border-2 border-slate-600 bg-slate-800 text-slate-300 hover:text-white shadow transition active:scale-95 flex items-center justify-center gap-1.5';
+      } else {
+        btnGenderFemale.className = 'py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm border-2 border-amber-400 bg-rose-600/90 text-white shadow transition active:scale-95 flex items-center justify-center gap-1.5';
+        btnGenderMale.className = 'py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm border-2 border-slate-600 bg-slate-800 text-slate-300 hover:text-white shadow transition active:scale-95 flex items-center justify-center gap-1.5';
+      }
+    }
+
+    function setBossGender(gender) {
+      const prevDefault = getDefaultBossName();
+      avatar.gender = gender;
+      const nextDefault = getDefaultBossName();
+      if (!nameInput.value.trim() || nameInput.value.trim() === prevDefault) {
+        nameInput.value = nextDefault;
+        avatar.name = nextDefault;
+      }
+      syncGenderButtonsUI();
+      renderPreview();
+    }
+
+    btnGenderFemale.addEventListener('click', () => setBossGender('FEMALE'));
+    btnGenderMale.addEventListener('click', () => setBossGender('MALE'));
+
+    photoInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          avatar.img = img;
+          avatar.zoom = 1.15;
+          avatar.offsetX = 0;
+          avatar.offsetY = 0;
+          sZoom.value = 1.15;
+          sX.value = 0;
+          sY.value = 0;
+          document.getElementById('val-zoom').textContent = '115%';
+          document.getElementById('val-x').textContent = '0';
+          document.getElementById('val-y').textContent = '0';
+          renderPreview();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    sZoom.addEventListener('input', (e) => {
+      avatar.zoom = parseFloat(e.target.value);
+      document.getElementById('val-zoom').textContent = `${Math.round(avatar.zoom * 100)}%`;
+      renderPreview();
+    });
+
+    sX.addEventListener('input', (e) => {
+      avatar.offsetX = parseInt(e.target.value, 10);
+      document.getElementById('val-x').textContent = avatar.offsetX;
+      renderPreview();
+    });
+
+    sY.addEventListener('input', (e) => {
+      avatar.offsetY = parseInt(e.target.value, 10);
+      document.getElementById('val-y').textContent = avatar.offsetY;
+      renderPreview();
+    });
+
+    document.getElementById('btn-center-img').addEventListener('click', () => {
+      avatar.offsetX = 0;
+      avatar.offsetY = 0;
+      sX.value = 0;
+      sY.value = 0;
+      document.getElementById('val-x').textContent = '0';
+      document.getElementById('val-y').textContent = '0';
+      renderPreview();
+    });
+
+    document.getElementById('btn-reset-cartoon').addEventListener('click', () => {
+      avatar.img = null;
+      photoInput.value = '';
+      renderPreview();
+    });
+
+    nameInput.addEventListener('input', (e) => {
+      avatar.name = e.target.value.trim() || getDefaultBossName();
+    });
+
+    document.getElementById('btn-open-settings').addEventListener('click', () => {
+      state.phase = 'MODAL';
+      applyLanguageUI();
+      syncGenderButtonsUI();
+      renderPreview();
+      settingsModal.classList.remove('hidden');
+    });
+
+    function closeAndStartOrResume() {
+      avatar.name = nameInput.value.trim() || getDefaultBossName();
+      settingsModal.classList.add('hidden');
+      if (!hasStartedOnce) {
+        hasStartedOnce = true;
+        startNewRun(true);
+      } else {
+        state.phase = 'PLAYING';
+        document.getElementById('boss-name-hud').textContent = avatar.name;
+        syncHUD();
+      }
+    }
+
+    document.getElementById('btn-close-modal').addEventListener('click', closeAndStartOrResume);
+    btnStartGame.addEventListener('click', closeAndStartOrResume);
+
+    // Victory 視窗按鈕事件
+    document.getElementById('btn-vic-replay').addEventListener('click', () => {
+      startNewRun(false);
+    });
+    document.getElementById('btn-vic-endless').addEventListener('click', () => {
+      document.getElementById('victory-modal').classList.add('hidden');
+      state.endlessMode = true;
+      reviveBoss(false);
+    });
+
+    // Game Over 視窗按鈕事件
+    document.getElementById('btn-retry-game').addEventListener('click', () => {
+      startNewRun(false);
+    });
+    document.getElementById('btn-go-settings').addEventListener('click', () => {
+      document.getElementById('gameover-modal').classList.add('hidden');
+      hasStartedOnce = false;
+      state.phase = 'MODAL';
+      applyLanguageUI();
+      syncGenderButtonsUI();
+      renderPreview();
+      settingsModal.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-mute').addEventListener('click', (e) => {
+      const muted = sound.toggle();
+      e.target.textContent = muted ? '🔇' : '🔊';
+    });
+
+    // 主動畫循環
+    let lastTs = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    window.onload = () => {
+      applyLanguageUI();
+      syncGenderButtonsUI();
+      renderPreview();
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>
