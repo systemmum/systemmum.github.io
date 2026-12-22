@@ -1,1 +1,2517 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>New Rally-X （VintageGadgetHK）HTML EDITION</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; background:#101418; color:#e8e8e8; font-family:system-ui,sans-serif;
+         display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+  /* STANDARD interface (separate from fullscreen): exact original
+     288x224 layout/scale, page style below. Fullscreen rules are
+     all body.fs-scoped and must not leak into standard. */
+  header { padding:8px 64px; text-align:center; } /* reserve triangle corner */
+  header h1 { font-size:16px; margin:2px; }
+  header p { font-size:12px; margin:2px; color:#9fb3c8; }
+  #stage { perspective:1400px; width:min(94vw, 864px); }
+  #flipper { position:relative; width:100%; aspect-ratio:288/224;
+             transform-style:preserve-3d; transition:transform .7s cubic-bezier(.4,.1,.2,1); }
+  #flipper.flipped { transform:rotateY(180deg); }
+  .face { position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden;
+          border:3px solid #2b3a4a; border-radius:10px; overflow:hidden; background:#000; }
+  #back { transform:rotateY(180deg); background:linear-gradient(145deg,#14532d,#0b3d20);
+          color:#eaffea; padding:10px; overflow:auto; }
+  /* standard: whole 288x224 canvas inset inside the frame border
+     so HUD glyphs at x287 are never clipped by frame/rounded
+     corners (Syste non-fullscreen photo); fullscreen removes it */
+  #front { padding:4px; }
+  canvas#game { width:100%; height:100%; display:block; image-rendering:pixelated; image-rendering:crisp-edges; }
+  #controls { display:flex; gap:10px; align-items:center; justify-content:space-between;
+              width:min(96vw,864px); max-width:100%; padding:10px 4px; }
+  button { background:#1d2a38; color:#fff; border:1px solid #3d5a76; border-radius:10px;
+           padding:10px 14px; font-size:15px; cursor:pointer; }
+  button:active { background:#2c4a68; }
+  #joy { width:128px; height:128px; border-radius:50%; background:#1a2531; border:2px solid #3d5a76;
+         position:relative; touch-action:none; flex:0 0 auto; }
+  #stick { width:52px; height:52px; border-radius:50%; background:#d33; border:2px solid #fff3;
+           position:absolute; left:38px; top:38px; pointer-events:none; }
+  #fart { width:104px; height:104px; border-radius:50%; background:#7a4b12; border:3px solid #e8a33d;
+          font-size:26px; font-weight:700; touch-action:none; flex:0 0 auto; }
+  #midbtns { display:flex; flex-direction:column; gap:8px; align-items:center; min-width:0; }
+  #midbtns button { max-width:100%; }
+  #log { width:min(96vw,864px); background:#0a0e12; border:1px solid #2b3a4a; border-radius:8px;
+         padding:6px 10px; font:12px/1.5 ui-monospace,monospace; color:#8fd48f;
+         max-height:84px; overflow:auto; white-space:pre-wrap; }
+  .dipbank { display:flex; gap:6px; justify-content:center; margin:8px 0; }
+  .dip { width:44px; text-align:center; font-size:11px; }
+  .dip .slot { height:64px; background:#111; border:2px solid #ccc; border-radius:6px; position:relative; cursor:pointer; }
+  .dip .lever { position:absolute; left:6px; right:6px; height:26px; background:#f5f5f5; border-radius:4px;
+                transition:top .15s; }
+  .dip.on .lever { top:4px; } .dip:not(.on) .lever { top:32px; }
+  .dip .num { font-weight:700; margin-top:3px; }
+  .dip .state { color:#ffe28a; }
+  #back h2 { margin:4px 0; font-size:16px; text-align:center; }
+  #back .row { display:flex; justify-content:space-between; gap:8px; font-size:13px; padding:3px 2px;
+               border-bottom:1px dashed #ffffff33; }
+  #back .note { font-size:11px; color:#cfe8cf; }
+  @media (max-width:560px){ .dip{width:34px} #joy{width:112px;height:112px} #stick{left:30px;top:30px}
+                            #fart{width:92px;height:92px;font-size:22px} }
 
+  /* ---- FULLSCREEN ONLY (body.fs, toggled on fullscreenchange) ----
+     Non-fullscreen keeps the current page style exactly.
+     Fullscreen (Syste correction 2026-12-23): NO stretching fat.
+     Stage/canvas fill the whole viewport, and the canvas internal
+     resolution is resized to the display aspect (NRX.expandedView)
+     so the visible maze range expands -- wider in landscape,
+     taller in portrait -- at uniform pixel scale. HUD/score is a
+     semi-transparent overlay at top-right inside the canvas;
+     title/function buttons overlay semi-transparent at the very
+     top, joystick / fart / log semi-transparent overlays.
+     Exiting removes body.fs and the normal page style returns. */
+  body.fs { overflow:hidden; background:#000; }
+  body.fs header { position:fixed; top:0; left:0; right:auto;
+    max-width:min(62vw,560px); z-index:5;
+    padding:calc(env(safe-area-inset-top,0px) + 4px) 10px 4px;
+    display:flex; flex-direction:column; justify-content:center;
+    text-align:left; pointer-events:none;
+    background:none; /* no brown title block over orange pages */
+    text-shadow:0 1px 3px #000; }
+  body.fs header h1 { font-size:14px; }
+  body.fs header p { display:none; } /* buttons are labelled; keep HUD clear */
+  body.fs #stage { position:fixed; inset:0; z-index:1; width:auto;
+    height:100vh; height:100dvh; display:flex;
+    align-items:center; justify-content:center; }
+  body.fs #flipper { width:100%; height:100%; aspect-ratio:auto; }
+  body.fs .face { border:none; border-radius:0; padding:0; }
+  body.fs #controls { position:fixed; inset:0; z-index:10; width:auto;
+    padding:0; display:block; pointer-events:none; }
+  body.fs #controls button, body.fs #joy { pointer-events:auto; }
+  body.fs #midbtns { position:absolute; flex-direction:row; flex-wrap:wrap;
+    justify-content:flex-start; gap:6px; max-width:min(62vw,560px);
+    top:calc(env(safe-area-inset-top,0px) + 46px);
+    left:calc(env(safe-area-inset-left,0px) + 8px); }
+  body.fs #midbtns button { background:rgba(29,42,56,.55);
+    border:1px solid rgba(110,150,190,.55); border-radius:999px;
+    padding:7px 10px; font-size:13px;
+    backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
+  body.fs #joy { position:absolute;
+    left:calc(env(safe-area-inset-left,0px) + 14px);
+    bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
+    background:rgba(26,37,49,.42); border-color:rgba(110,150,190,.5); }
+  body.fs #stick { background:rgba(221,51,51,.72); }
+  body.fs #fart { position:absolute;
+    right:calc(env(safe-area-inset-right,0px) + 14px);
+    bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
+    background:rgba(122,75,18,.52); border-color:rgba(232,163,61,.75); }
+  body.fs #log { position:fixed; z-index:9; left:50%; transform:translateX(-50%);
+    bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
+    width:min(44vw,520px); max-height:52px;
+    background:rgba(10,14,18,.45);
+    border-color:rgba(90,120,150,.35); pointer-events:none;
+    backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
+  @media (orientation:landscape) {
+    /* fart button sits left of the HUD overlay column
+       (HUD+inset screen width = 80 * 100dvh/224 in landscape) */
+    body.fs #fart { right:calc(env(safe-area-inset-right,0px) +
+      100dvh * 80 / 224 + 14px); }
+  }
+  @media (orientation:portrait) {
+    body.fs header p { display:none; }
+    /* title on one line, clear of HUD+16px inset (right ~28vw)
+       and of the triangle button; buttons below it, also clear
+       of the HUD -- Syste photo 2026-12-23: title hidden behind
+       buttons, buttons ran under the HUD */
+    body.fs header { max-width:calc(100vw - 30vw - 64px); }
+    body.fs header h1 { white-space:nowrap; overflow:hidden;
+      text-overflow:ellipsis; font-size:13px; }
+    body.fs #midbtns { max-width:calc(100vw - 30vw - 12px);
+      top:calc(env(safe-area-inset-top,0px) + 40px); }
+    body.fs #midbtns button { padding:6px 8px; font-size:12px; }
+    body.fs #log { bottom:calc(env(safe-area-inset-bottom,0px) + 140px);
+      width:min(62vw,520px); max-height:40px; font-size:11px; }
+    /* triangle sits left of the HUD column, not centre over title */
+    body.fs #tribtn { left:auto; transform:none;
+      right:calc(env(safe-area-inset-right,0px) + 30vw + 6px); }
+  }
+  /* Portrait PHONE only (body.fs-margin, set in JS when portrait +
+     coarse pointer; landscape/desktop never get it): 5% margin
+     top and bottom for cutout/chin, game in middle 90% height,
+     margins filled road-orange (Syste 2026-12-23: black band
+     too big), overlays inside the safe middle area. */
+  body.fs.fs-margin { background:#ff9747; } /* road orange
+    rgb(255,151,71); no flower fill in margins, maze's own
+    flower border stays in the game view */
+  body.fs.fs-margin #stage { top:5vh; top:5dvh;
+    height:90vh; height:90dvh; }
+  body.fs.fs-margin header { top:5vh; top:5dvh;
+    padding-top:4px; } /* 5% margin already clears cutout;
+    safe-area padding pushed title under buttons (Syste photo) */
+  body.fs.fs-margin #midbtns { top:calc(5dvh + 40px); }
+  body.fs.fs-margin #joy, body.fs.fs-margin #fart {
+    bottom:calc(5dvh + 14px); }
+  body.fs.fs-margin #log { bottom:calc(5dvh + 140px); }
+
+  /* Triangle-logo toggle (Syste 2026-12-23): press hides all
+     options (title/function buttons/log), leaving only joystick
+     + smoke + this button; triangle rotates 180deg when hidden.
+     Game HUD (score/fuel/radar in canvas) stays. */
+  /* standard: top-right corner, clear of centred title (was
+     centre-top, overlapping title in Syste photo) */
+  #tribtn { position:fixed; top:calc(env(safe-area-inset-top,0px) + 8px);
+    right:calc(env(safe-area-inset-right,0px) + 12px); z-index:20;
+    width:44px; height:44px; border-radius:50%; padding:0;
+    background:rgba(29,42,56,.55); border:1px solid rgba(110,150,190,.6);
+    display:flex; align-items:center; justify-content:center;
+    backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
+  #tribtn svg { width:22px; height:22px; transition:transform .45s cubic-bezier(.4,.1,.2,1); }
+  body.ui-hidden #tribtn svg { transform:rotate(180deg); }
+  body.ui-hidden header, body.ui-hidden #midbtns, body.ui-hidden #log { display:none !important; }
+  /* fullscreen triangle position is its own interface rule:
+     centre-top in landscape, left of HUD in portrait (above),
+     5% margin offset on portrait phones; exiting fullscreen
+     returns to the standard top-right corner, no leak either way */
+  body.fs #tribtn { left:50%; right:auto; transform:translateX(-50%); }
+  @media (orientation:portrait) {
+    body.fs #tribtn { left:auto; transform:none;
+      right:calc(env(safe-area-inset-right,0px) + 30vw + 6px); }
+  }
+  body.fs.fs-margin #tribtn { top:calc(5dvh + 8px); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏎️ New Rally-X — 私人原型</h1>
+  <p>VintageGadgetHK · 未公開測試版 · 方向鍵/WASD 駕駛 · Space 放屁 · 1 入幣 · 2 開始 · 3 DIP · 4 聲音 · 5 當贏咗 · 6 爆死</p>
+</header>
+
+<button id="tribtn" title="收埋／顯示選項" aria-label="收埋／顯示選項"><svg viewBox="0 0 24 24"><path d="M12 3 L22 20 L2 20 Z" fill="#e8a33d" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+<div id="stage">
+  <div id="flipper">
+    <div class="face" id="front"><canvas id="game" width="288" height="224"></canvas></div>
+    <div class="face" id="back">
+      <h2>🔧 DIP SWITCH（底板背面）</h2>
+      <div class="dipbank" id="dipbank"></div>
+      <div id="dipinfo"></div>
+      <p class="note">撳開關即時改設定（會記住）。翻返去正面即繼續遊戲。
+      未實作：Service mode、2P 交替、cocktail 反轉畫面——唔會扮有。</p>
+      <div style="text-align:center"><button id="flipback">↩ 翻返正面 (3)</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="controls">
+  <div id="joy"><div id="stick"></div></div>
+  <div id="midbtns">
+    <button id="coin">🪙 1 入幣</button>
+    <button id="start">▶ 2 開始</button>
+    <button id="dipbtn">🔧 3 DIP 設定</button>
+    <button id="mutebtn">🔊 4 聲音開</button>
+    <button id="cheatbtn" title="私人測試用，公開版會移除">⏭ 5 當贏咗／跳關</button>
+    <button id="diebtn" title="私人測試用，公開版會移除">💥 6 爆死</button>
+    <button id="fsbtn">⛶ 全螢幕</button>
+    <button id="zoombtn" title="全螢幕先有效">🔍 7 Zoom 2x</button>
+  </div>
+  <button id="fart">放屁</button>
+</div>
+
+<div id="log" aria-live="polite"></div>
+
+<script>/* New Rally-X reimplemented engine (private prototype).
+ * Original code by Muse for VintageGadgetHK. No emulator code copied;
+ * hardware facts referenced from MAME driver docs and MiSTer-X FPGA core
+ * (GPL-3.0) documentation/source reading only -- see REPORT.md.
+ * All graphics/maps/palette are decoded at runtime from ROM bytes supplied
+ * through RomSource. Private build embeds ROM; public build must feed a
+ * user-supplied legal ROM set into the same path. Nothing is uploaded.
+ */
+'use strict';
+const NRX = (() => {
+  const TICK_HZ = 60.606060;           // original refresh (MiSTer/MAME fact)
+  const TICK_MS = 1000 / TICK_HZ;
+  const W = 288, H = 224, PF_W = 224;  // active area; playfield + 64px HUD
+  const CELL = 24, MW = 32, MH = 56;   // maze cells: 32x56, each 3x3 tiles (24px, proven from tile-gen code)
+  const WORLD_W = MW * CELL, WORLD_H = MH * CELL;
+  const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const DIR_LIST = ['up', 'right', 'down', 'left'];
+  const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
+  /* Car headings PROVEN from Z80 code: 12-entry table at CPU 0x253a
+     (f0 f4 f8 fc fa f6 f2 f7 fb fd f9 f5), clockwise from up in 30-degree
+     steps. Each byte = sprite code (60-63) << 2 | flipY<<1 | flipX, so
+     61/62 are the intermediate diagonal car sprites. Routine 0x1ddf steps
+     every car's heading one entry toward its travel direction (shortest
+     way, tie clockwise) whenever the frame counter 0x824b reaches 4 --
+     i.e. one 30-degree step per 4 frames, 12 frames for a 90-degree turn.
+     Movement itself stays axis-aligned; only the sprite heading lags. */
+  const DIR_HEADING = { up: 0, right: 3, down: 6, left: 9 };
+  /* Expanded fullscreen view (Syste 2026-12-23: NOT stretched fat --
+     expand the visible range). Given the display size, return the
+     canvas pixel size whose aspect matches the display at uniform
+     scale: landscape keeps height 224 and widens (more maze left/
+     right), portrait keeps width 288 and heightens (more maze
+     up/down). CSS then fills the screen with no aspect distortion.
+     This shows MORE maze than the original 288x224 -- beyond
+     original, by request; non-fullscreen stays exact 288x224. */
+  function expandedView(sw, sh) {
+    if (!sw || !sh) return [W, H];
+    const a = sw / sh;
+    return a >= W / H ? [Math.round(H * a), H] : [W, Math.round(W / a)];
+  }
+  /* Fullscreen view size. Portrait PHONE only: leave 5% margin
+     top and bottom (cutout/chin safe area), game in middle 90%
+     height, margins filled road-orange by the page.
+     Landscape and desktop (fine pointer): no margin, full height. */
+  function fsView(sw, sh, portraitPhone) {
+    return expandedView(sw, portraitPhone ? sh * 0.9 : sh);
+  }
+
+  /* ---------- ROM source (swappable) ---------- */
+  // files: {name: Uint8Array}. Private build: embedded. Public: user zip.
+  function makeRom(files) {
+    const need = ['nrx_prg1.1d','nrx_prg2.1e','nrx_prg3.1k','nrx_prg4.1l',
+      'nrx_chg1.8e','nrx_chg2.8d','rx1-6.8m','nrx1-1.11n','nrx1-7.8p','rx1-5.3p'];
+    for (const n of need) if (!files[n]) throw new Error('missing ROM file ' + n);
+    // Program ROM interleave (MAME load map fact): each 4K chip = two 2K halves.
+    const cpu = new Uint8Array(0x4000);
+    const place = (name, lo, hi) => { cpu.set(files[name].subarray(0, 0x800), lo);
+                                      cpu.set(files[name].subarray(0x800, 0x1000), hi); };
+    place('nrx_prg1.1d', 0x0000, 0x1000); place('nrx_prg2.1e', 0x0800, 0x1800);
+    place('nrx_prg3.1k', 0x2000, 0x3000); place('nrx_prg4.1l', 0x2800, 0x3800);
+    const gfx = new Uint8Array(0x1000);
+    gfx.set(files['nrx_chg1.8e'], 0); gfx.set(files['nrx_chg2.8d'], 0x800);
+    return { cpu, gfx, dots: files['rx1-6.8m'], palProm: files['nrx1-1.11n'],
+             lutProm: files['nrx1-7.8p'], waveProm: files['rx1-5.3p'] };
+  }
+
+  /* ---------- palette: PROM + resistor network (approx. CRT values) ---------- */
+  function buildPalette(rom) {
+    // PROM bits: b7 220ohm B, b6 470 B, b5 220 G, b4 470 G, b3 1k G,
+    //            b2 220 R, b1 470 R, b0 1k R. Blue has 1k pull-down.
+    const level = (bits, pulldown) => {
+      let g = 0, gmax = 0;
+      for (const [on, r] of bits) { gmax += 1 / r; if (on) g += 1 / r; }
+      if (!g) return 0;
+      const gp = pulldown ? 1 / pulldown : 0;
+      // conductance ratio: 220/470/1k ohm -> 151/71/33 (sums to 255);
+      // blue pull-down makes full blue 222, as on the resistor network.
+      return Math.min(255, Math.round(255 * g / (gmax + gp)));
+    };
+    const pal = [];
+    for (let i = 0; i < 32; i++) {
+      const b = rom.palProm[i];
+      pal.push([level([[b & 2, 470], [b & 4, 220], [b & 1, 1000]], 0),
+                level([[b & 16, 470], [b & 32, 220], [b & 8, 1000]], 0),
+                level([[b & 64, 470], [b & 128, 220]], 1000)]);
+    }
+    return pal; // 0-15 tiles/sprites, 16-31 radar-dot bank
+  }
+  const css = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+  /* ---------- graphics decode (layouts verified vs MiSTer video/sprite) ---------- */
+  function decodeTiles(rom, pal) {
+    // 256 tiles 8x8, 2bpp. Byte = code*16 + (col>>2)*8 + row (pre-flip);
+    // pen = bit(4+k)<<1 | bit(k), k = col&3. Stored mirrored; we decode in
+    // readable orientation (equivalent to attr flipX=1 used for text).
+    const tiles = [];
+    for (let code = 0; code < 256; code++) {
+      const pens = new Uint8Array(64);
+      for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
+        const byte = rom.gfx[code * 16 + ((col >> 2) ^ 1) * 8 + row];
+        const k = (col & 3) ^ 3;
+        pens[row * 8 + col] = (((byte >> (4 + k)) & 1) << 1) | ((byte >> k) & 1);
+      }
+      tiles.push(pens);
+    }
+    return tiles;
+  }
+  function decodeSprites(rom) {
+    // 64 sprites 16x16. Byte = code*64 + (row>>3)*32 + (sh>>2)*8 + (row&7),
+    // sh = (col+4)&15; pen = bit(7-k)<<1 | bit(3-k), k = sh&3.
+    const spr = [];
+    for (let code = 0; code < 64; code++) {
+      const pens = new Uint8Array(256);
+      for (let row = 0; row < 16; row++) for (let col = 0; col < 16; col++) {
+        const sh = (col + 4) & 15;
+        const byte = rom.gfx[code * 64 + (row >> 3) * 32 + (sh >> 2) * 8 + (row & 7)];
+        const k = sh & 3;
+        pens[row * 16 + col] = (((byte >> (7 - k)) & 1) << 1) | ((byte >> (3 - k)) & 1);
+      }
+      spr.push(pens);
+    }
+    return spr;
+  }
+  function decodeDots(rom) {
+    // 8 radar-dot patterns 4x4 from PROM; pen 3 = transparent (MiSTer).
+    const dots = [];
+    for (let code = 0; code < 8; code++) {
+      const pens = new Uint8Array(16);
+      for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+        // DROMAD = {0, ~code, row, col} in MiSTer sprite engine.
+        pens[row * 4 + col] = rom.dots[(((~code) & 7) << 4) | (row << 2) | col] & 3;
+      }
+      dots.push(pens);
+    }
+    return dots;
+  }
+
+  /* ---------- maps / object lists extracted from program ROM ----------
+   * 4 map records at CPU 0x3000, each 0x100 bytes:
+   *   +0x00..0xDF  maze bitmap, 32x56 cells, row-major, MSB first, 1 = wall
+   *   +0xE0..0xFF  16 (x,y) cell positions, sorted by y, all on road cells
+   * Second position list per map at CPU 0x3500 + map*0x20 (16 positions).
+   * Verified: every listed position lands on a road cell in its map.
+   * Which list is flags vs rocks, and the 10-of-16 selection, is NOT yet
+   * proven from code -- see REPORT.md. Current assignment is a placeholder
+   * using only extracted positions. */
+  function extractMaps(rom) {
+    const maps = [];
+    for (let m = 0; m < 4; m++) {
+      const base = 0x3000 + m * 0x100, wall = new Uint8Array(MW * MH);
+      for (let i = 0; i < MW * MH; i++)
+        wall[i] = (rom.cpu[base + (i >> 3)] >> (7 - (i & 7))) & 1;
+      const listA = [], listB = [];
+      for (let j = 0; j < 16; j++) {
+        listA.push([rom.cpu[base + 0xe0 + j * 2], rom.cpu[base + 0xe0 + j * 2 + 1]]);
+        listB.push([rom.cpu[0x3500 + m * 0x20 + j * 2], rom.cpu[0x3500 + m * 0x20 + j * 2 + 1]]);
+      }
+      maps.push({ wall, listA, listB });
+    }
+    return maps;
+  }
+
+  /* ---------- DIP switches (MAME input definition facts) ---------- */
+  const DIP = {
+    coinage: [ // DSW bits 7-6
+      { v: 0xc0, label: '1 COIN 1 CREDIT' }, { v: 0x40, label: '2 COINS 1 CREDIT' },
+      { v: 0x80, label: '1 COIN 2 CREDITS' }, { v: 0x00, label: 'FREE PLAY' }],
+    difficulty: [ // DSW bits 5-3: red cars + rank
+      { v: 0x00, cars: 3, rank: 'EASY' }, { v: 0x08, cars: 4, rank: 'EASY' },
+      { v: 0x10, cars: 1, rank: 'MEDIUM' }, { v: 0x18, cars: 2, rank: 'MEDIUM' },
+      { v: 0x20, cars: 3, rank: 'MEDIUM' }, { v: 0x28, cars: 1, rank: 'HARD' },
+      { v: 0x30, cars: 2, rank: 'HARD' }, { v: 0x38, cars: 3, rank: 'HARD' }],
+    bonus: [ // DSW bits 2-1; thresholds PROVEN (boot 0x0541 table
+      // 0x2485, selected by ((800e-1)<<3)|(DSW&6); 800e=3/4 from
+      // difficulty bit3): bit3=0 -> 20000 + 80000/100000/120000;
+      // bit3=1 -> single bonus 20000/40000/60000. dipBonus() picks.
+      { v: 0x02, label: 'A' }, { v: 0x04, label: 'B' },
+      { v: 0x06, label: 'C' }, { v: 0x00, label: 'NONE' }],
+  };
+  const defaultDsw = 0xc0 | 0x00 | 0x02; // factory: 1C1C, 3 cars easy, bonus A
+
+  /* ---------- sound: original Z80 driver (0x2580) reimplemented ----------
+   * Proven from program code, not guessed:
+   * - Trigger registers 89f4/89f5/89f6; driver runs once per frame (IRQ).
+   * - 24 song slots; pointer table CPU 0x2b58, waveform-per-song table
+   *   CPU 0x2b3c (copied to RAM 8a68 on first driver call, 0x2b17).
+   * - Song format: (note, durationFrames) pairs, 0xff terminator.
+   *   Note low nibble = index into note table CPU 0x2afd (12 = rest,
+   *   freq 0); high nibble = right-shift count applied to the 16-bit
+   *   table value (0x2a52). Volume is fixed 8 while a note sounds
+   *   (some effects override the voice volume shadow afterwards).
+   * - BGM (89f5 bit4): segment table CPU 0x2b54 = [16,13,13,0xff];
+   *   voice1 plays song n, voice2 song n+1. A segment ends as soon as
+   *   EITHER voice reaches its terminator (8ba9 flag), then the next
+   *   segment restarts both voices -- so the longer melody voice is
+   *   truncated by the shorter bass voice, exactly as the original.
+   *   Challenging rounds: voice1 song13, voice2 song23/14 alternating
+   *   by segment index bit1.
+   * - Engine (89f4 bit6, only while BGM plays): song2 voice0 with its
+   *   position reset to 0 every frame (0x266a; the cp 0x20 test can
+   *   never match because bit6 is set in the compared byte), so it is
+   *   a constant note 0xa1 hum; only the waveform number changes with
+   *   car velocity signs (0x2688, values 0-3).
+   * - Effects: 89f4 bit4 song5 (smoke puff placed, vol 15), bit2
+   *   song3 (normal/L flag), bit3 song4 (S flag), bit5 song6 (low
+   *   fuel, vol 12), bit0 song7 voice2 (extra life), bit1 song11
+   *   (fuel tally beep: 1-frame gate per 5f retrigger, auto-stop ~6f),
+   *   bit7 = bang latch a180 (hardware noise; kept as noise burst).
+   *   89f5 bit5 songs8/9/10 (round clear), bit6 song15 x2
+   *   (challenging intro), bit7 songs18/19/20 (game start),
+   *   bit2 songs21/22 (high score). 89f6 bit7 -> song0 counter,
+   *   bit6 -> song1 counter. Normal coin1/coin2 (0x16b3 inputs
+   *   a000/a080 bit7) go through 0x1706/0x173b: credit counter
+   *   sequencer sets 89f6=0x80 sixteen frames later, so the credit
+   *   sound heard is song0 (954/803/901/715Hz, wave6), verified
+   *   against Syste's soundtrack reference 2026-12-22. Song1
+   *   (89f6 bit6, 0x16f6) is the third/service input, not coin.
+   * - Crash writes 89f4=0x80, 89f5=0x08: BGM/engine stop, bang fires.
+   *   Round clear: 89f4 &= 0x3f, 89f5 = 0x28 (clear jingle).
+   *   Attract/demo (8021=0): IRQ clears 89f4/89f5 every frame, so
+   *   demo is silent; coin sound (89f6) still plays.
+   * Voice allocation: voice0 = engine/effects, voice1 = BGM bass /
+   * jingle mid, voice2 = BGM melody / jingle top / extra life. */
+  class SoundDriver {
+    constructor(rom, log) {
+      this.cpu = rom.cpu; this.log = log || (() => {});
+      this.r4 = 0; this.r5 = 0; this.r6 = 0;
+      this.pos = new Array(24).fill(0);
+      this.timer = new Array(24).fill(0);
+      this.active = {};            // 8a08.. latches by song slot key
+      this.bgmIndex = 0;           // 8baf
+      this.ended = false;          // 8ba9
+      this.waveTable = [...rom.cpu.subarray(0x2b3c, 0x2b3c + 24)];
+      this.voices = [0, 1, 2].map(() => ({ freq: 0, vol: 0, wave: 0 }));
+      this.tallyCount = 0; this.tallyOn = false;   // 8bac/8bad
+      this.repeat15 = 0;                            // 8a10
+      this.coinCount = [0, 0];                      // 8a14 (song0), 8a13 (song1)
+      this.creditPending = 0; this.creditActive = false; this.creditTimer = 0; // 82a8/82af/82b0
+      this.onBang = null;
+    }
+    songPtr(song) {
+      const p = this.cpu[0x2b58 + song * 2] | (this.cpu[0x2b59 + song * 2] << 8);
+      return p;
+    }
+    /* 0x2a52: play one frame of `song` on `voice` */
+    playSong(song, voice) {
+      this.r5 &= ~0x01; // driver handshake bit cleared by every play call
+      const ptr = this.songPtr(song);
+      if (!ptr) { this.voices[voice].vol = 0; this.ended = true; return; }
+      const note = this.cpu[ptr + this.pos[song]];
+      if (note === 0xff) { this.voices[voice].vol = 0; this.ended = true; return; }
+      const idx = note & 0x0f, shift = note >> 4;
+      let freq = this.cpu[0x2afd + idx * 2] | (this.cpu[0x2afe + idx * 2] << 8);
+      freq >>= shift;
+      const v = this.voices[voice];
+      v.freq = freq; v.vol = 8; v.wave = this.waveTable[song];
+      const dur = this.cpu[ptr + this.pos[song] + 1];
+      if (this.timer[song] >= dur) { this.pos[song] += 2; this.timer[song] = 0; }
+    }
+    initSongs(songs) { // pos=0, timer=1 (0x2ad5/0x2adf patterns)
+      for (const s of songs) { this.pos[s] = 0; this.timer[s] = 1; }
+    }
+    /* one-shot effect with active latch; returns true when finished */
+    effect(key, songs, voices) {
+      if (!this.active[key]) { this.active[key] = true; this.initSongs(songs); }
+      songs.forEach((s, i) => this.playSong(s, voices[i]));
+      if (this.ended) { this.ended = false; this.active[key] = false; return true; }
+      return false;
+    }
+    tick(game) {
+      for (const v of this.voices) v.vol = 0; // 0x2b31 every frame
+      if (this.r5 & 0x01) this.bgmIndex = 0; else this.r5 |= 0x01;
+      // 0x173b credit-counter sequencer: 16 frames after a normal
+      // coin, set 89f6 bit7 -> song0 credit sound (see header).
+      if (this.creditPending > 0) {
+        if (!this.creditActive) { this.creditActive = true; this.creditTimer = 0; }
+        else if (++this.creditTimer >= 16) {
+          this.creditPending--; this.creditActive = false; this.r6 |= 0x80;
+        }
+      }
+      if (this.r6 & 0x80) this.coinCount[0]++;
+      if (this.r6 & 0x40) this.coinCount[1]++;
+      for (let i = 0; i < 24; i++) this.timer[i] = (this.timer[i] + 1) & 0xff;
+      let engineAllowed = false;
+      if (this.r5 & 0x10) { // BGM
+        if (game && game.challenging) {
+          const song = (this.bgmIndex & 2) ? 14 : 23;
+          if (!this.active.bgm) {
+            this.active.bgm = true;
+            this.pos[song] = 0; this.pos[13] = 0;
+            this.timer[song] = 1; this.timer[13] = 1;
+          }
+          this.playSong(song, 2);
+          this.playSong(13, 1);
+        } else {
+          let song = this.cpu[0x2b54 + this.bgmIndex];
+          if (song === 0xff) { this.bgmIndex = 0; song = this.cpu[0x2b54]; }
+          if (!this.active.bgm) {
+            this.active.bgm = true;
+            this.pos[song] = 0; this.pos[song + 1] = 0;
+            this.timer[song] = 1; this.timer[song + 1] = 1;
+          }
+          this.playSong(song, 1);
+          this.playSong(song + 1, 2);
+        }
+        if (this.ended) {
+          this.ended = false; this.active.bgm = false; this.bgmIndex++;
+        } else engineAllowed = true;
+      } else this.active.bgm = false;
+      if (engineAllowed && (this.r4 & 0x40)) { // engine hum, song2 voice0
+        this.pos[2] = 0;
+        this.playSong(2, 0);
+        const d = game ? game.player.dir : 'up';
+        this.voices[0].wave = { up: 1, down: 3, left: 0, right: 2 }[d] || 0;
+      }
+      if (this.r4 & 0x10) { // smoke puff song5, vol 15
+        if (this.effect('s5', [5], [0])) this.r4 &= ~0x10;
+        this.voices[0].vol = this.active.s5 ? 15 : this.voices[0].vol;
+      }
+      if (this.r4 & 0x04) { this.r4 &= ~0x04; this.active.s3 = false; this.fx3 = true; }
+      if (this.fx3 && this.effect('s3', [3], [0])) this.fx3 = false;
+      if (this.r4 & 0x08) { if (this.effect('s4', [4], [0])) this.r4 &= ~0x08; }
+      if (this.r4 & 0x20) { // low fuel song6, vol 12
+        if (this.effect('s6', [6], [0])) this.r4 &= ~0x20;
+        if (this.active.s6) this.voices[0].vol = 12;
+      }
+      if (this.r4 & 0x01) { // extra life song7 voice2 (vol shadow bug kept)
+        if (this.effect('s7', [7], [2])) this.r4 &= ~0x01;
+        this.voices[0].vol = 12;
+      }
+      if (this.r5 & 0x20) { // round clear songs8/9/10
+        if (this.effect('s8', [8, 9, 10], [0, 1, 2])) this.r5 &= ~0x20;
+      }
+      if (this.r4 & 0x02) { // tally song11 (driver 0x2820)
+        this.r4 &= ~0x02;
+        /* STACCATO, code-proven: retrigger (tally routine 1fa9
+           re-sets bit1 every 5-frame chunk) only resets the
+           auto-stop counter 8bac; it does NOT restart the song
+           while 8a0f is set (0x282c jr nz,2840 skips pos/timer
+           init), and the driver clears bit1 (0x284e) so playSong
+           runs ONLY on the retrigger frame. Crucially the driver
+           zeroes all three volume shadows EVERY frame at entry
+           (0x2587 call 2b31: 8b94/95/96 = 0) and only songs
+           played that frame rewrite vol=8 (0x2aae); shadows are
+           copied to the WSG at driver end (0x29bc). So each tally
+           note sounds for exactly ONE frame (~16.5ms beep), then
+           4 frames of silence -- old-Nokia monophonic articulation,
+           as Syste described 2026-12-22. Song timers tick every
+           frame (0x25ad), so each retrigger advances one note:
+           901/1011/1135/1203/1349/1515/1701/1802Hz, 1f on + 4f
+           off, then a fully silent 5f chunk at the terminator,
+           cycle 45f = 0.74s. Reference mp3 envelope measured:
+           full-level ~20-25ms per note (1f gate + analogue/mp3
+           smear), then decay tail ~-27dB within ~35ms, gap to
+           next onset 82.5ms. Previous sustain hack (legato 5f
+           notes) was invented and wrong -- removed. */
+        if (!this.active.s11) {
+          this.active.s11 = true; this.tallyOn = true;
+          this.initSongs([11]);
+        }
+        this.tallyCount = 0;
+        this.playSong(11, 0);
+        if (this.ended) { // terminator: silent chunk, next retrigger re-inits
+          this.ended = false; this.active.s11 = false;
+        }
+      } else if (this.active.s11) {
+        // No sustain: voice0 vol stays 0 (cleared at tick start,
+        // mirroring 0x2b31) until the next retrigger frame.
+        if (this.tallyOn && ++this.tallyCount > 6) { // 0x285d auto-stop
+          this.tallyOn = false; this.active.s11 = false;
+        }
+      }
+      if (this.r5 & 0x40) { // challenging intro song15 x2
+        if (!this.active.s15) { this.active.s15 = true; this.repeat15 = 2; this.initSongs([15]); }
+        this.playSong(15, 0);
+        if (this.ended) {
+          this.ended = false; this.initSongs([15]);
+          if (--this.repeat15 <= 0) { this.active.s15 = false; this.r5 &= ~0x40; }
+        }
+      }
+      if (this.r4 & 0x80) { // bang latch
+        this.r4 &= ~0x80;
+        if (this.onBang) { try { this.onBang(); } catch (e) { this.log('bang: ' + e.message); } }
+      }
+      if (this.r5 & 0x80) { // game start songs18/19/20
+        if (this.effect('s18', [18, 19, 20], [0, 1, 2])) this.r5 &= ~0x80;
+      }
+      if (this.r5 & 0x02) { // high score songs21/22
+        if (this.effect('s21', [21, 22], [0, 1])) this.r5 &= ~0x02;
+      }
+      this.r6 = 0;
+      if (this.coinCount[0] > 0) { // song0 repeated
+        if (this.effect('s0', [0], [0])) this.coinCount[0]--;
+      } else if (this.coinCount[1] > 0) { // song1 coin
+        if (this.effect('s1', [1], [0])) this.coinCount[1]--;
+      }
+      return this.voices;
+    }
+  }
+
+  /* ---------- Namco WSG rendering (hardware facts, MiSTer/MAME) ----------
+   * 3 voices, 8 waveforms x 32 samples x 4 bits in PROM rx1-5.3p,
+   * decoded at runtime from ROM bytes. Phase counter 20-bit clocked
+   * at 96kHz (24.576MHz/256); wave index = counter[19:15]; frequency
+   * register is the 16-bit song value shifted into bits 19:4, so
+   * Hz = freq * 96000 / 65536. Output = wave(0-15) * vol(0-15) >> 4
+   * per voice, summed (unsigned, AC-coupled on hardware). */
+  class WsgRenderer {
+    constructor(waveProm) {
+      this.wave = waveProm; // 256 bytes, low nibble per sample
+      this.phase = [0, 0, 0];
+      this.voices = [0, 1, 2].map(() => ({ freq: 0, vol: 0, wave: 0 }));
+    }
+    setVoices(voices) {
+      for (let i = 0; i < 3; i++) this.voices[i] = { ...voices[i] };
+    }
+    render(out, sampleRate) {
+      const stepScale = 96000 / sampleRate;
+      for (let n = 0; n < out.length; n++) {
+        let sum = 0;
+        for (let i = 0; i < 3; i++) {
+          const v = this.voices[i];
+          if (!v.vol || !v.freq) continue;
+          this.phase[i] = (this.phase[i] + v.freq * 16 * stepScale) % 0x100000;
+          const idx = (v.wave & 7) * 32 + ((this.phase[i] >> 15) & 31);
+          sum += ((this.wave[idx] & 15) - 7.5) * v.vol;
+        }
+        out[n] = sum / 225 * 0.5;
+      }
+      return out;
+    }
+  }
+
+  /* ---------- game ---------- */
+  class Game {
+    constructor(rom, opts = {}) {
+      this.rom = rom;
+      this.pal = buildPalette(rom);
+      this.tiles = decodeTiles(rom, this.pal);
+      this.sprites = decodeSprites(rom);
+      this.dots = decodeDots(rom);
+      this.maps = extractMaps(rom);
+      this.log = opts.log || (() => {});
+      this.dsw = opts.dsw != null ? opts.dsw : defaultDsw;
+      /* RNG state 8000/8001 is cleared at boot (0x0041 RAM clear)
+         and advanced once per IRQ frame (0x03ca call 0f24), so it
+         lives forever on the 1583-state cycle reachable from 0.
+         Seeding from Date.now() put it on foreign cycles where
+         flag placement starves (26% of rounds in simulation) and
+         the scan fallback filled the last flags along the top row
+         (0,0)(4,0)(8,0)(12,0) -- Syste 2026-12-23: four flags
+         clustered top-left. On the original cycle placement
+         always succeeds in <=234 attempts (all phases simulated). */
+      this.rngState = 0;
+      this.sound = new SoundDriver(rom, this.log);
+      this.demo = false; this.attractTicks = 0;
+      this.resetAll();
+    }
+    rng16() { // original RNG routine (0x0f24): hl*=2 (+1 on carry), xor-ish fixup
+      let x = (this.rngState << 1) & 0xffff;
+      if (this.rngState & 0x8000) x = (x + 1) & 0xffff;
+      if ((x & 0xff & 0x49) === 0) x = (x + 0x4080) & 0xffff;
+      this.rngState = x; return x;
+    }
+    rng() { return this.rng16() / 65536; }
+    rngInOriginalCycle() {
+      if (!Game._rngCycle) {
+        const set = new Set(); let x = 0;
+        do { set.add(x);
+          let y = (x << 1) & 0xffff;
+          if (x & 0x8000) y = (y + 1) & 0xffff;
+          if (((y & 0xff) & 0x49) === 0) y = (y + 0x4080) & 0xffff;
+          x = y;
+        } while (x !== 0);
+        Game._rngCycle = set;
+      }
+      return Game._rngCycle.has(this.rngState);
+    }
+    dipCoinage() { return DIP.coinage.find(d => d.v === (this.dsw & 0xc0)); }
+    dipDifficulty() { return DIP.difficulty.find(d => d.v === (this.dsw & 0x38)); }
+    dipBonus() {
+      const d = DIP.bonus.find(x => x.v === (this.dsw & 0x06));
+      const at = d.v === 0 ? [] : (this.dsw & 0x08)
+        ? [{ 2: 20000, 4: 40000, 6: 60000 }[d.v]]
+        : [20000, { 2: 80000, 4: 100000, 6: 120000 }[d.v]];
+      return { ...d, at };
+    }
+    // Score display PROVEN: 8-byte digit buffer (score 0x80a0, hi
+    // 0x8060), display order buffer[4,5,6,7,0,1,2,3], blank-padded,
+    // ones digit always '0' (increments are +10, routine 0x210f).
+    // Initial score template 0x2237 = six blanks + '00'; hi record
+    // 0x24c5 = three blanks + '20000'.
+    scoreText(v) {
+      const n = Math.max(0, Math.floor(v / 10) * 10);
+      return n === 0 ? '      00' : String(n).padStart(8, ' ').slice(-8);
+    }
+    resetAll() {
+      this.state = 'attract'; this.tickCount = 0; this.credits = 0;
+      this.demo = false; this.attractTicks = 0;
+      this.score = 0; this.hiScore = 20000; this.lives = 3; this.round = 1;
+      this.bonusAwarded = 0; this.message = ''; this.msgTicks = 0;
+      this.newHiScore = false; this.gameoverPhase = null;
+      this.setupRound(1);
+    }
+    /* Round table PROVEN (0x1b24/0x2345): record index from round
+       byte (display round+1); while byte>=0x15 subtract 4, so rounds
+       20+ cycle records 16-19. Fields: +0 red cars (824e), +1 fuel
+       period, +2 ?, +3 rocks (8251), +5..7 speed-table offsets.
+       Map PROVEN (0x1b24): map = (round>>2)&3 (0x1b24: a=roundByte-1=display round) -- maze/wall
+       colour (82b1=0x0d+map) / flower base (82d6=0x5c+9*map) change
+       every 4 rounds, not every round. */
+    roundRecord(round) {
+      let b = (round || this.round) + 1;
+      while (b >= 0x15) b -= 4;
+      const o = 0x2345 + (b - 2) * 8, cpu = this.rom.cpu;
+      return { reds: cpu[o], fuelPeriod: cpu[o + 1], rocks: cpu[o + 3] };
+    }
+    mapIndex(round) { return ((round || this.round) >> 2) & 3; }
+    map() { return this.maps[this.mapIndex()]; }
+    isWall(cx, cy) {
+      if (cx < 0 || cy < 0 || cx >= MW || cy >= MH) return true;
+      return this.map().wall[cy * MW + cx] === 1;
+    }
+    roadDirs(cx, cy) { return DIR_LIST.filter(d => !this.isWall(cx + DIRS[d][0], cy + DIRS[d][1])); }
+    findStart() {
+      // Player spawn PROVEN from init routine 0x0c6c: object +8=0x0f,
+      // +10=0x32, heading byte +15=0xf0 (up) -- cell (15,50), a vertical
+      // corridor on all 4 maps. (Was bottom row y=55: holding DOWN there
+      // reversed into the wall below and jammed oscillating. Syste bug
+      // report 2026-12-22.) Fallback search only if a variant ROM differs.
+      if (!this.isWall(15, 50)) return [15, 50];
+      for (let y = MH - 1; y > MH - 10; y--)
+        for (let dx = 0; dx < MW / 2; dx++)
+          for (const x of [16 - dx, 15 + dx])
+            if (!this.isWall(x, y) && !this.isWall(x, y - 1)) return [x, y];
+      return [15, MH - 1];
+    }
+    setupRound(round, keepLayout) {
+      this.round = round;
+      const map = this.map();
+      const [sx, sy] = this.findStart();
+      this.player = { cx: sx, cy: sy, px: sx * CELL, py: sy * CELL, dir: 'up',
+                      want: 'up', speed: 1.6, alive: true, heading: 0 };
+      this.headCounter = 0;
+      /* Flag/rock placement PROVEN from program code (see REPORT):
+         rocks first: count from round table, candidate = random entry of the
+         map record's 16-entry list (listA); flags: 10 random road cells.
+         Both reject candidates too close to flags/rocks/start points
+         (Chebyshev distance checks in the original distance routine).
+         Flag list order: 8 normal, then L (value 4), then S (value 2). */
+      if (!this.rngInOriginalCycle()) {
+        this.log('rng watchdog: state outside original cycle, reseeding');
+        this.rngState = 0;
+      }
+      const cpu = this.rom.cpu;
+      const rockCount = this.roundRecord(round).rocks;
+      const fixed = [[15, 0], [15, 50]];
+      const tooClose = (x, y, list, d) =>
+        list.some(o => Math.abs(o.x - x) < d && Math.abs(o.y - y) < d);
+      const keepFlags = keepLayout ? this.flags : null;
+      const keepRocks = keepLayout ? this.rocks : null;
+      const keepTaken = keepLayout ? this.flagsTaken : 0;
+      this.rocks = [];
+      for (let guard = 0; this.rocks.length < rockCount && guard < 4000; guard++) {
+        const [x, y] = map.listA[(this.rng16() & 0x1e) >> 1];
+        if (this.isWall(x, y)) continue;
+        if (tooClose(x, y, this.rocks, 3)) continue;
+        if (fixed.some(([fx, fy]) => Math.abs(fx - x) < 5 && Math.abs(fy - y) < 5)) continue;
+        this.rocks.push({ x, y });
+      }
+      // fallback (RNG guard can starve at high rock counts, seen
+      // r11/r15/r19 placing 8-10 of 10-12): scan candidate list,
+      // then all road cells, relaxing separation only if needed,
+      // so the round-table rock count is always met.
+      for (const sep of [3, 2, 1]) {
+        if (this.rocks.length >= rockCount) break;
+        const cells = [...map.listA];
+        for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++)
+          if (!this.isWall(x, y)) cells.push([x, y]);
+        for (const [x, y] of cells) {
+          if (this.rocks.length >= rockCount) break;
+          if (this.isWall(x, y) || tooClose(x, y, this.rocks, sep)) continue;
+          if (fixed.some(([fx, fy]) => Math.abs(fx - x) < 5 && Math.abs(fy - y) < 5)) continue;
+          this.rocks.push({ x, y });
+        }
+      }
+      this.flags = [];
+      for (let guard = 0; this.flags.length < 10 && guard < 20000; guard++) {
+        const v = this.rng16(), x = v & 0x1f, y = (v >> 8) & 0x3f;
+        if (y >= MH || this.isWall(x, y)) continue;
+        if (tooClose(x, y, this.flags, 4)) continue;
+        if (tooClose(x, y, this.rocks, 3)) continue;
+        if (fixed.some(([fx, fy]) => Math.abs(fx - x) < 5 && Math.abs(fy - y) < 5)) continue;
+        const n = this.flags.length;
+        this.flags.push({ x, y, kind: n === 8 ? 'L' : n === 9 ? 'S' : '', taken: false });
+      }
+      // fallback (unreachable on the original RNG cycle; kept as a
+      // logged watchdog so a corrupted state can never wedge setup):
+      // fill remaining flags by scanning
+      if (this.flags.length < 10)
+        this.log('flag placement watchdog: scan fallback filled ' +
+                 (10 - this.flags.length) + ' flags');
+      for (let y = 0; y < MH && this.flags.length < 10; y++)
+        for (let x = 0; x < MW && this.flags.length < 10; x++) {
+          if (this.isWall(x, y) || tooClose(x, y, this.flags, 4) ||
+              tooClose(x, y, this.rocks, 3)) continue;
+          const n = this.flags.length;
+          this.flags.push({ x, y, kind: n === 8 ? 'L' : n === 9 ? 'S' : '', taken: false });
+        }
+      if (keepFlags) { this.flags = keepFlags; this.rocks = keepRocks; }
+      this.flagsTaken = keepTaken;
+      // 8023 (S-double/L bits) and score counter 8250 are cleared by
+      // player init 0x0c6c on every round start AND respawn, even
+      // though taken flags/layout survive a death.
+      this.specialDouble = false; this.flagScoreCount = 0;
+      if (!keepLayout) this.newHiScore = false; // 0x09bd: 82d0=0 each round setup
+      /* Fuel PROVEN (init 0x08fc, drain 0x1ecc, smoke 0x0f64): tank is
+         60 tens + 0 ones = 600 units; 1 unit drains every N frames,
+         N = round-table byte1 at 0x2345 (round 1: 9); one smoke
+         activation costs 2 tens = 20 units. this.fuel stays a 0..1
+         ratio for HUD/bonus code. */
+      this.fuelUnits = 600; this.fuel = 1; this.fuelMax = 1;
+      this.fuelCounter = 0;
+      this.fuelPeriod = this.roundRecord(round).fuelPeriod || 9;
+      this.smokes = []; this.popups = [];
+      this.smokePending = 0; this.smokeShift = 0; // 0x8291 / 0x8290, cleared 0x08ee
+      const diff = this.dipDifficulty();
+      // Red count is the round-table byte0 (824e): 1,2,7(challenging),
+      // 3,3,4,7,... DIP difficulty 'cars' is PLAYER lives (800e).
+      const nCars = this.roundRecord(round).reds;
+      const rankSpeed = { EASY: 1.32, MEDIUM: 1.42, HARD: 1.52 }[diff.rank];
+      this.challenging = (round % 4 === 3);
+      this.reds = [];
+      const spawns = [];
+      for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++)
+        if (!map.wall[y * MW + x] && Math.abs(x - sx) + Math.abs(y - sy) > 22) spawns.push([x, y]);
+      for (let i = 0; i < nCars; i++) {
+        const [x, y] = spawns[Math.floor(this.rng() * spawns.length)] || [1, 1];
+        const rdir = this.roadDirs(x, y)[0] || 'down';
+        this.reds.push({ cx: x, cy: y, px: x * CELL, py: y * CELL,
+          dir: rdir, speed: rankSpeed + i * 0.012,
+          stun: 0, cooldown: 0, personality: i % 3,
+          heading: DIR_HEADING[rdir] });
+      }
+      this.stateTicks = 0;
+    }
+    /* READY/start sequencing PROVEN from code: game start triggers
+       songs18/19/20 at 0x086b, then round setup waits 824b&0x3f==0
+       twice (0x08dd, 0x0bd9; 824b set to 3 each time, so 61 frames
+       each), and 0x0aae waits for 89f5 bit0 -- the driver sets bit0
+       only on a frame where playSong (0x2a52, clears bit0) never ran,
+       i.e. all music finished. Song20 is shortest (240 duration
+       units), so the start jingle runs 241 frames and gameplay/BGM
+       (0x0c14) begin only after it, ~242 frames after start -- the
+       old fixed 90-frame READY cut the jingle off (Syste bug).
+       Challenging round: song15 x2 triggered at 0x09d6 after the
+       first 61-frame setup wait, then the black briefing page
+       typewrites for 381 frames (0719: 3 halts/char, 32-halt
+       string terminator) plus a 129-halt hold (0a85), song-idle
+       wait 0a8e (song15x2 = 384f, already done), maze redraw and
+       the second 61-frame wait: briefing page = 510f. Normal next round
+       = two setup waits = 122; respawn enters at 0x08e7, skipping
+       the first wait = 61. No start jingle on respawn/next round. */
+    enterReady(kind, pendingRound) {
+      this.state = 'ready'; this.stateTicks = 0; this.readyKind = kind;
+      // start: PUSH page 61f -> maze+player 61-241f (jingle) ->
+      // reds appear 241f -> BGM/drive 302f (second 61f wait 0x0bd9
+      // AFTER the 0x0aae jingle-end wait). Challenging next round:
+      // old maze 61f -> black briefing 510f (typewriter 381f +
+      // 129f hold; song15x2 plays over the typewriter) -> maze+reds
+      // 61f = 632f. Normal next 122f, respawn 61f.
+      // Next-round setup (0x08bf) waits 61f (824b=3, &3f) BEFORE
+      // drawing the new maze, so the old field holds on screen;
+      // setupRound is deferred to tick 61 (pendingRound). After a
+      // round-clear tally that makes 32f (1b11: 824b=e0->0) + 61f
+      // old-screen hold before the new maze appears.
+      this.pendingRound = pendingRound || null;
+      const nextChallenging = pendingRound ? (pendingRound % 4 === 3)
+        : this.challenging;
+      this.readyTicks = kind === 'start' ? 302
+        : nextChallenging && kind === 'next' ? 632
+        : kind === 'respawn' ? 61 : 122;
+      this.readySong15 = false;
+    }
+    /* Which screen the original shows during READY (code-proven
+       sequence, see REPORT v10): 'push' | 'brief' | 'maze-noreds' |
+       'maze'. No READY text exists in the original. */
+    /* PRIVATE TEST CHEAT (Syste 2026-12-23: 「當我贏咗嘅掣」;
+       REMOVE before any public build): trigger the genuine
+       round-clear exactly as eating the 10th flag does -- clear
+       jingle songs8/9/10 in full, normal fuel tally, normal
+       delays, normal next-round entry incl. full bonus briefing.
+       No fast-forward. Only in play; pressing during the clear
+       sequence (or attract/gameover/demo) does nothing but log. */
+    cheatWin() {
+      if (this.demo || this.state !== 'play') {
+        this.log('cheat 當贏咗: no effect in ' + (this.demo ? 'demo' : this.state));
+        return false;
+      }
+      for (const f of this.flags) f.taken = true;
+      this.flagsTaken = 10;
+      this.sound.r4 &= 0x3f; this.sound.r5 = 0x28; // clear jingle 8/9/10 (0x1aec)
+      this.log('cheat 當贏咗: genuine round clear -> tally -> round ' + (this.round + 1));
+      this.state = 'clear'; this.clearStage = 'pre'; this.stateTicks = 0;
+      return true;
+    }
+    /* PRIVATE TEST CHEAT 「爆死」 (remove before public): genuine
+       crash/death exactly as hitting a red car/rock -- BANG, bang
+       sound, life deducted, normal respawn / game-over /
+       challenging-next-round timing via die(). Play only. */
+    cheatDie() {
+      if (this.demo || this.state !== 'play') {
+        this.log('cheat 爆死: no effect in ' + (this.demo ? 'demo' : this.state));
+        return false;
+      }
+      this.log('cheat 爆死: genuine crash');
+      this.die('cheat 爆死');
+      return true;
+    }
+    readyPhase() {
+      const t = this.stateTicks;
+      if (this.readyKind === 'start')
+        return t < 61 ? 'push' : t < 241 ? 'maze-noreds' : 'maze';
+      if (this.readyKind === 'next' &&
+          (this.challenging || (this.pendingRound && this.pendingRound % 4 === 3)))
+        return t < 61 ? 'maze' : t < 571 ? 'brief' : 'maze';
+      return 'maze';
+    }
+    /* Demo drive (approximated; original recorded-input data not
+       reverse-engineered): decide ONLY at cell centres, choosing the
+       road neighbour with the smallest BFS distance to the nearest
+       untaken flag (multi-source), so every cell step strictly
+       approaches a flag and retargeting is automatic on collect.
+       The old driver recomputed a direction every tick from the
+       destination cell and fed it through the player's instant-
+       reverse path, flip-flopping mid-cell and oscillating ~1.6px
+       for minutes (Syste screenshot 2026-12-22, reproduced). */
+    demoChoose(car) {
+      const roads = this.roadDirs(car.cx, car.cy);
+      if (!roads.length) return null;
+      const targets = this.flags.filter(f => !f.taken);
+      if (!targets.length)
+        return roads.includes(car.dir) ? car.dir
+          : roads.find(d => d !== OPP[car.dir]) || roads[0];
+      const dist = new Int16Array(MW * MH).fill(-1);
+      const q = [];
+      for (const f of targets) { dist[f.y * MW + f.x] = 0; q.push([f.x, f.y]); }
+      for (let head = 0; head < q.length; head++) {
+        const [x, y] = q[head];
+        for (const d of DIR_LIST) {
+          const nx = x + DIRS[d][0], ny = y + DIRS[d][1];
+          if (!this.isWall(nx, ny) && dist[ny * MW + nx] < 0) {
+            dist[ny * MW + nx] = dist[y * MW + x] + 1; q.push([nx, ny]);
+          }
+        }
+      }
+      let best = roads[0], bestScore = 1e9;
+      for (const d of roads) {
+        const v = dist[(car.cy + DIRS[d][1]) * MW + car.cx + DIRS[d][0]];
+        const score = (v < 0 ? 9999 : v) * 4 +
+          (d === car.dir ? 0 : d === OPP[car.dir] ? 2 : 1);
+        if (score < bestScore) { bestScore = score; best = d; }
+      }
+      car.want = best;
+      return best;
+    }
+    startGame() {
+      const coin = this.dipCoinage();
+      if (coin.label !== 'FREE PLAY') {
+        if (this.credits <= 0) { this.message = 'INSERT COIN'; this.msgTicks = 90; return false; }
+        this.credits--;
+      }
+      this.demo = false;
+      this.readyCreditDisplay = this.credits + (coin.label === 'FREE PLAY' ? 0 : 1);
+      this.score = 0; this.lives = this.dipDifficulty().cars;
+      this.bonusAwarded = 0; this.newHiScore = false;
+      this.sound.r5 = 0x80; this.sound.r4 = 0; // game-start jingle songs18-20 (0x086b)
+      this.setupRound(1); this.enterReady('start');
+      this.message = ''; this.msgTicks = 0;
+      return true;
+    }
+    addCoin() {
+      this.sound.creditPending++; // normal coin -> 0x173b -> song0 after 16f
+      const coin = this.dipCoinage();
+      if (coin.label === '1 COIN 2 CREDITS') this.credits += 2;
+      else if (coin.label === '2 COINS 1 CREDIT') { this.coinBank = (this.coinBank || 0) + 1;
+        if (this.coinBank >= 2) { this.credits++; this.coinBank = 0; } }
+      else if (coin.label !== 'FREE PLAY') this.credits++;
+      return this.credits;
+    }
+    /* Score/hi/bonus PROVEN (routine 0x2064, called around every
+       +10 increment 0x210f): hi-score flag 82d0 is set only when
+       score EXACTLY equals hi-score; from then on hi copies score
+       each check. Bonus life on exact equality with the threshold
+       record (flags 81b2 prevent repeats): lives++, icons redraw,
+       song7 -- NO on-screen message in the original. Bulk awards
+       (flag points, fuel tally) are therefore stepped in +10s so
+       equality is never jumped over. Overflow: digit buffer wraps
+       past 99,999,990 into the ones digit (0x210f carry chain);
+       scoreText caps display at 8 digits. */
+    addScore(n) {
+      const at = this.dipBonus().at;
+      for (let left = n; left > 0; left -= 10) {
+        if (this.score === this.hiScore) this.newHiScore = true;
+        this.score += 10;
+        if (this.score === this.hiScore) this.newHiScore = true;
+        if (this.newHiScore && this.score > this.hiScore)
+          this.hiScore = this.score;
+        while (this.bonusAwarded < at.length &&
+               this.score >= at[this.bonusAwarded]) {
+          this.lives++; this.bonusAwarded++;
+          this.sound.r4 |= 0x01; // extra-life song7 (0x20bf)
+          this.log('bonus car at ' + this.score + ', lives=' + this.lives);
+        }
+      }
+    }
+    /* movement: pixel travel between cell centres */
+    moveCar(car, speedScale, chooseDir) {
+      let remain = car.speed * speedScale;
+      let guard = 0;
+      while (remain > 0 && guard++ < 8) {
+        const tx = car.cx * CELL, ty = car.cy * CELL;
+        const dx = tx - car.px, dy = ty - car.py;
+        const dist = Math.abs(dx) + Math.abs(dy);
+        if (dist === 0) {
+          const nd = chooseDir(car);
+          if (!nd) return;
+          car.dir = nd;
+          car.cx += DIRS[nd][0]; car.cy += DIRS[nd][1];
+          continue;
+        }
+        const step = Math.min(remain, dist);
+        car.px += Math.sign(dx) * (dx ? step : 0);
+        car.py += Math.sign(dy) * (dy ? step : 0);
+        remain -= step;
+      }
+    }
+    playerChoose(car) {
+      const roads = this.roadDirs(car.cx, car.cy);
+      if (roads.includes(car.want)) return car.want;
+      if (roads.includes(car.dir)) return car.dir;
+      // Facing a wall at a corner/T: turn sideways, U-turn only at a true
+      // dead end. (Old roads[0] fallback U-turned at the bottom row, then
+      // held DOWN instantly reversed again -- the jam Syste reported.)
+      const side = roads.filter(d => d !== OPP[car.dir]);
+      if (side.length) return side[0];
+      return roads[0] || null;
+    }
+    bfsDistances(tx, ty) {
+      const dist = new Int16Array(MW * MH).fill(-1);
+      const q = [[tx, ty]]; dist[ty * MW + tx] = 0;
+      for (let head = 0; head < q.length; head++) {
+        const [x, y] = q[head];
+        for (const d of DIR_LIST) {
+          const nx = x + DIRS[d][0], ny = y + DIRS[d][1];
+          if (!this.isWall(nx, ny) && dist[ny * MW + nx] < 0) {
+            dist[ny * MW + nx] = dist[y * MW + x] + 1; q.push([nx, ny]);
+          }
+        }
+      }
+      return dist;
+    }
+    stepHeading(car) { // one 30-degree step toward travel dir (routine 0x1ddf)
+      const target = DIR_HEADING[car.dir];
+      const diff = (target - car.heading + 12) % 12;
+      if (diff === 0) return;
+      car.heading = (car.heading + (diff <= 6 ? 1 : 11)) % 12;
+    }
+    redChoose(car) {
+      if (car.cooldown > 0) { // post-smoke steering cooldown (see below)
+        const roads0 = this.roadDirs(car.cx, car.cy);
+        if (roads0.includes(car.dir)) return car.dir;
+        return roads0.find(d => d !== OPP[car.dir]) || roads0[0] || OPP[car.dir];
+      }
+      const roads = this.roadDirs(car.cx, car.cy)
+        .filter(d => d !== OPP[car.dir] || this.roadDirs(car.cx, car.cy).length === 1);
+      if (!roads.length) return OPP[car.dir];
+      // Approximate AI (exact original AI is a later round): chase by BFS,
+      // personalities offset the target; small randomness at junctions.
+      let tx = this.player.cx, ty = this.player.cy;
+      if (car.personality === 1) { tx += DIRS[this.player.dir][0] * 4; ty += DIRS[this.player.dir][1] * 4; }
+      if (car.personality === 2 && this.rng() < 0.25)
+        return roads[Math.floor(this.rng() * roads.length)];
+      tx = Math.max(0, Math.min(MW - 1, tx)); ty = Math.max(0, Math.min(MH - 1, ty));
+      if (this.isWall(tx, ty)) { tx = this.player.cx; ty = this.player.cy; }
+      const dist = this.bfsDistances(tx, ty);
+      let best = roads[0], bestD = 1e9;
+      for (const d of roads) {
+        const v = dist[(car.cy + DIRS[d][1]) * MW + car.cx + DIRS[d][0]];
+        const score = (v < 0 ? 999 : v) + this.rng() * 1.5;
+        if (score < bestD) { bestD = score; best = d; }
+      }
+      return best;
+    }
+    /* Crash/death sequence PROVEN from Z80 code (entries 0x18c1 red-car
+       collision, proximity <11px both axes, bang trigger a181=1; 0x1baa
+       rock, maze cell value 3): state 8020=3 stops IRQ car updates, so
+       the whole field freezes; routine 0x1960 draws the static 3x3 BANG
+       tile group 0xb4-0xbc attr 0x46 at the player cell and hides the
+       player sprite (0x66 x4). No flashing/colour cycling in code.
+       Lives decrement immediately; zero -> game-over path 0x1bcd waits
+       96 frames (counter 0xa0 wraps to 0), erases BANG to road tiles,
+       then GAME OVER text. Lives left: challenging round (round counter
+       &3==0, rounds 3/7/11) jumps straight to next-round init 0x08bf
+       (~61-frame init wait); otherwise waits exactly 120 frames
+       (counter 824b to 0x78) then respawns same round via 0x08e7 with
+       flags/rocks layout and taken flags preserved, fuel refilled.
+       2P-swap branch in that path is not implemented (see REPORT). */
+    /* Fuel tally PROVEN from routine 1fa9 (called by L-flag handler
+       1e6b and round-clear 1b0e): screen holds (8020=3, collect flag
+       82b3=1) while fuel drains visually and score counts up in
+       10-point units (210f). Per 5-frame chunk by round band:
+         round 1-4 : 3 frames x (fuel-3, +10), then 2 pause frames
+         round 5-8 : 5 frames x (fuel-2, +10)
+         round 9-12: 3 frames x (fuel-3, +20), then 2 pause frames
+         round 13+ : 5 frames x (fuel-2, +20)
+       Each chunk retriggers tally sound bit (89f4 bit1). Fuel check
+       is at frame start; a frame that empties the tank still scores.
+       Afterwards caller 1e6b restores the original fuel value
+       (push/pop + inc/dec cancel), so L tally does NOT consume fuel.
+       L as 10th flag: 1e6b returns at once (flags==10) and only the
+       round-clear tally runs. */
+    tallyPattern() {
+      const r = this.round;
+      if (r >= 13) return { chunk: 5, drain: 2, units: 2 };
+      if (r >= 9) return { chunk: 3, drain: 3, units: 2 };
+      if (r >= 5) return { chunk: 5, drain: 2, units: 1 };
+      return { chunk: 3, drain: 3, units: 1 };
+    }
+    startTally(kind) {
+      this.state = 'tally'; this.stateTicks = 0;
+      this.tallyKind = kind;
+      this.tallyFuel0 = this.fuelUnits;
+      this.tallyScore = 0; this.tallyFrames = 0;
+      const pat = this.tallyPattern();
+      this.tallyChunkLeft = pat.chunk; this.tallyWaitLeft = 0;
+      this.log(kind === 'L' ? 'L flag: fuel tally hold' : 'round clear: fuel tally');
+      // 0x1fbb: r4 = (r4 & 3) | 2 -- tally entry CLEARS the flag
+      // collect bit, so L has no song3 jingle, only tally ticks.
+      this.sound.r4 = (this.sound.r4 & 0x03) | 0x02;
+      this.sound.fx3 = false; this.sound.active.s3 = false;
+    }
+    tickTally() {
+      const pat = this.tallyPattern();
+      this.tallyFrames++;
+      // Watchdog: longest legit tally is full tank round1-4,
+      // ~334f. Cap at 900f so a corrupted fuel value can never
+      // wedge the round-clear chain (see clear-pre watchdog).
+      if (this.tallyFrames > 900) {
+        this.log('tally watchdog: forcing finish at ' + this.tallyFrames + 'f');
+        if (!isFinite(this.fuelUnits)) this.fuelUnits = this.tallyFuel0;
+        return this.finishTally();
+      }
+      if (this.tallyWaitLeft > 0) {
+        if (--this.tallyWaitLeft === 0) {
+          this.tallyChunkLeft = pat.chunk;
+          this.sound.r4 |= 0x02;
+        }
+        return;
+      }
+      if (this.fuelUnits <= 0) return this.finishTally();
+      this.fuelUnits = Math.max(0, this.fuelUnits - pat.drain);
+      this.fuel = this.fuelUnits / 600;
+      const pts = pat.units * 10;
+      this.tallyScore += pts; this.addScore(pts);
+      if (--this.tallyChunkLeft === 0) {
+        this.tallyWaitLeft = 5 - pat.chunk;
+        if (this.tallyWaitLeft === 0) {
+          this.tallyChunkLeft = pat.chunk;
+          this.sound.r4 |= 0x02;
+        }
+      }
+    }
+    finishTally() {
+      this.fuelUnits = this.tallyFuel0; // restored, see above
+      this.fuel = this.fuelUnits / 600;
+      this.log(`fuel tally done: +${this.tallyScore} in ${this.tallyFrames}f, fuel restored ${this.fuelUnits}`);
+      if (this.tallyKind === 'L') {
+        this.state = 'play'; this.stateTicks = 0;
+        /* Tally entry (1fbb) cleared 89f4 to (r4&3)|2, killing the
+           engine-hum bit6; the original main loop re-sets bit6 on
+           the next player update (0x1066 set 6,(hl)), so the car
+           sound returns immediately after L tally. We only set
+           bit6 at ready->play, so it stayed dead (Syste
+           2026-12-23: after L, car sound gone; BGM kept playing
+           because 89f5 bit4 is untouched by tally). */
+        this.sound.r4 |= 0x40;
+      }
+      else { this.state = 'clear'; this.clearStage = 'post'; this.stateTicks = 0; }
+    }
+    die(reason) {
+      if (this.demo) { // demo death returns to CAST page, silent (8021=0)
+        this.demo = false; this.state = 'attract'; this.attractTicks = 0;
+        this.sound.r4 = 0; this.sound.r5 = 0; this.setupRound(1);
+        return;
+      }
+      this.sound.r4 = 0x80; this.sound.r5 = 0x08; // crash: bang, BGM/engine stop (0x18cb)
+      this.state = 'dying'; this.stateTicks = 0; this.deathReason = reason;
+      this.lives--;
+      this.deathTicks = this.lives <= 0 ? 96 : this.challenging ? 61 : 120;
+      this.deathNext = this.lives <= 0 ? 'gameover'
+        : this.challenging ? 'next' : 'respawn';
+      this.log('player died: ' + reason + ' BOOM');
+      if (this.onBoom) { try { this.onBoom(reason); } catch (e) { this.log('boom sound: ' + e.message); } }
+    }
+    /* Smoke button sampling PROVEN (routine 0x0f64): input bit1 is
+       active-low (directions bits2-5 likewise, 0x118a); each frame it
+       shifts into register 0x8290, newest at bit0. Activation fires
+       only when the low nibble is exactly 0b1100, i.e. released,
+       released, pressed, pressed -- a press edge with 2-frame
+       debounce. Holding never retriggers; release >=2 frames and
+       press again for another activation. Returns true on the
+       activation frame. */
+    sampleSmokeButton(input) {
+      const bit = input && input.smoke ? 0 : 1; // active-low
+      this.smokeShift = ((this.smokeShift << 1) | bit) & 0xff;
+      return (this.smokeShift & 0x0f) === 0x0c;
+    }
+    tick(input) {
+      this.tickCount++; this.stateTicks++;
+      this.rng16(); // IRQ handler advances RNG every frame (0x03ca)
+      if (this.msgTicks > 0 && this.state !== 'dying' && this.state !== 'tally') this.msgTicks--; // frozen during BANG
+      try { this.tickInner(input || {}); }
+      catch (e) { this.log('tick error: ' + e.message); }
+      try {
+        if (this.state === 'attract' || this.demo) {
+          this.sound.r4 = 0; this.sound.r5 &= 0x01; // 8021=0: IRQ clears triggers
+        }
+        this.sound.tick(this);
+      } catch (e) { this.log('sound error: ' + e.message); }
+    }
+    tickInner(input) {
+      if (input.cheat && this.cheatWin()) return; // private test cheat; no-op press must not pause the clear sequence
+      if (input.cheatDie && this.cheatDie()) return; // private test cheat 爆死
+      if (input.coin) {
+        this.addCoin();
+        // Coin IRQ 0x16b3/0x1732: in attract (8021=0, CAST or demo)
+        // a credited coin jumps straight to PUSH START page 0x075a.
+        if ((this.demo || this.state === 'attract') &&
+            (this.credits > 0 || this.dipCoinage().label === 'FREE PLAY')) {
+          this.demo = false; this.state = 'attract'; this.attractTicks = 0;
+          this.sound.r4 = 0; this.sound.r5 &= 0x01;
+          this.setupRound(1);
+          this.log('coin: PUSH START page, credit ' + this.credits);
+        }
+      }
+      if (input.start && this.demo && this.credits > 0) {
+        this.startGame(); return;
+      }
+      if (this.state === 'gameover') {
+        /* Game-over sequence PROVEN (0x1bcd-0x1cec, 0x073d):
+           last-life BANG 96f (824b a0->0) -> BANG erased, GAME OVER
+           sprites 56/57 shown over retained maze/HUD, wait 63f
+           (824b=1,&3f) -> if hi-score flag 82d0: black YOU DID IT
+           page + songs21/22 until song idle (checked every 16f)
+           -> wait 120f (073d: 824b 88->0) -> attract init 0x0573:
+           PUSH START if credits remain, else CAST/demo. Coin during
+           the sequence only adds credit; start is ignored until the
+           PUSH page. Score resets on next game start; hi persists. */
+        this.sampleSmokeButton(input);
+        if (!this.gameoverPhase) this.gameoverPhase = 'over'; // watchdog
+        const t = this.stateTicks;
+        if (this.gameoverPhase === 'over' && t >= 63) {
+          if (this.newHiScore) {
+            this.gameoverPhase = 'hiscore'; this.stateTicks = 0;
+            this.sound.r5 |= 0x02; // songs21/22 (0x1c94)
+            this.log('game over: new high score page');
+          } else {
+            this.gameoverPhase = 'wait'; this.stateTicks = 0;
+          }
+        } else if (this.gameoverPhase === 'hiscore' && t >= 16 &&
+                   t % 16 === 0 && !(this.sound.r5 & 0x02)) {
+          this.gameoverPhase = 'wait'; this.stateTicks = 0;
+        } else if (this.gameoverPhase === 'wait' && t >= 120) {
+          this.state = 'attract'; this.attractTicks = 0;
+          this.gameoverPhase = null; this.demo = false;
+          this.score = 0; // demo/CAST score buffer reset (0x087c)
+          this.setupRound(1);
+          this.log('game over -> attract' +
+            (this.credits > 0 ? ' (PUSH START, credit ' + this.credits + ')' : ' (CAST)'));
+        }
+        return;
+      }
+      if (this.state === 'attract') {
+        this.sampleSmokeButton(input);
+        {
+          this.attractTicks++;
+          // Original cycle: CAST page (typewriter) -> silent demo play
+          // -> CAST...; with credits it shows PUSH START page instead.
+          if (this.credits <= 0 && this.dipCoinage().label !== 'FREE PLAY' &&
+              this.attractTicks > 757) {
+            this.demo = true; this.score = 0; this.setupRound(1);
+            this.state = 'play'; this.stateTicks = 0; this.demoTicks = 0;
+            this.demoStuck = 0; this.demoLastPx = null;
+            this.log('attract demo (silent, approximated AI drive)');
+            return;
+          }
+        }
+        if (input.start) this.startGame();
+        return;
+      }
+      if (this.state === 'ready') {
+        this.sampleSmokeButton(input);
+        if (this.pendingRound && this.stateTicks >= 61) {
+          const r = this.pendingRound; this.pendingRound = null;
+          const t = this.stateTicks;
+          this.setupRound(r);
+          this.stateTicks = t; // setupRound resets it; ready timing continues
+          this.log('next round ' + this.round + (this.challenging ? ' CHALLENGING' : '') +
+            ': reds=' + this.reds.length + ' rocks=' + this.rocks.length +
+            ' map=' + this.mapIndex());
+        }
+        // Challenging intro song15 x2 starts after first setup wait
+        // (0x09d6), alone -- BGM only after it finishes (see enterReady).
+        if (this.challenging && !this.demo && !this.readySong15 &&
+            this.stateTicks >= 61) {
+          this.readySong15 = true;
+          this.sound.r5 = 0x40; this.sound.r4 &= ~0x40;
+          this.log('challenging briefing (song15 x2), then round ' + this.round);
+        }
+        // Watchdog: longest legit READY is challenging 632f. Never
+        // let a corrupted readyTicks/state wedge the transition
+        // (Syste 2026-12-23: round2 clear did not advance).
+        if (this.stateTicks > 720 && this.stateTicks < (this.readyTicks || 122))
+          this.log('ready watchdog: forcing play after ' + this.stateTicks + 'f');
+        if (this.stateTicks >= Math.min(this.readyTicks || 122, 720)) {
+          this.state = 'play'; this.stateTicks = 0;
+          // BGM + engine start (0x0c14: 89f4=0x40, 89f5=0x10), only
+          // after start/challenging jingle has fully finished.
+          this.sound.r4 |= 0x40;
+          this.sound.r5 = 0x10;
+          this.sound.active.bgm = false; this.sound.bgmIndex = 0;
+          this.demoStuck = 0; this.demoLastPx = null;
+        }
+        return;
+      }
+      if (this.state === 'dying') { // frozen field, static BANG (see die())
+        if (this.stateTicks >= this.deathTicks) {
+          if (this.deathNext === 'gameover') {
+            this.state = 'gameover'; this.stateTicks = 0;
+            this.gameoverPhase = 'over'; // GAME OVER sprites 63f
+            this.sound.r4 = 0; this.sound.r5 &= 0x01;
+          }
+          else if (this.deathNext === 'next') {
+            this.enterReady('next', this.round + 1);
+          } else {
+            this.setupRound(this.round, true); this.enterReady('respawn');
+          }
+        }
+        return;
+      }
+      if (this.state === 'tally') { this.sampleSmokeButton(input); this.tickTally(); return; }
+      if (this.state === 'clear') {
+        // Round clear (1ae2): freeze ~61f (824b to 64, jingle wait
+        // approximated), fuel tally 1fa9, then 32f (824b e0->0), next round.
+        if (this.clearStage === 'pre') {
+          // 1b03: 61f wait (824b&3f), then 1b0a: wait 89f5 bit0 --
+          // driver handshake set only when no song is playing, i.e.
+          // clear jingle songs8/9/10 (~107f) must finish BEFORE the
+          // tally beeps start; they never overlap in the original.
+          // Watchdog cap 180f: this was the ONLY unbounded wait in
+          // the round-clear chain (gated solely on a sound-driver
+          // bit). If that bit ever fails to clear on a device, the
+          // game wedged here forever with all flags eaten (Syste
+          // 2026-12-23, round2 -> challenging). Jingle longest
+          // voice is 122f, so 180f never fires in normal play.
+          if (this.stateTicks >= 61 &&
+              (!(this.sound.r5 & 0x20) || this.stateTicks >= 180)) {
+            if (this.sound.r5 & 0x20) {
+              this.log('clear watchdog: jingle bit stuck, forcing tally at ' +
+                this.stateTicks + 'f');
+              this.sound.r5 &= ~0x20; this.sound.active.s8 = false;
+            }
+            this.startTally('clear');
+          }
+        } else if (this.stateTicks >= 32) {
+          // 32f post-tally hold (1b11), then 61f old-field setup
+          // wait inside enterReady before new maze is drawn.
+          this.enterReady('next', this.round + 1);
+          this.message = ''; this.msgTicks = 0;
+        }
+        return;
+      }
+      if (this.state !== 'play') return;
+      const p = this.player;
+      if (this.demo) {
+        if (++this.demoTicks > 2400) { this.die('demo timeout'); return; }
+        // Stuck watchdog (belt-and-braces; demoChoose cannot stall by
+        // construction): if the car has not moved for 60 frames in
+        // demo play, snap to the nearest cell centre and drive out
+        // along demoChoose's road, and log it.
+        if (this.demoLastPx != null &&
+            Math.abs(p.px - this.demoLastPx) + Math.abs(p.py - this.demoLastPy) < 0.01) {
+          if (++this.demoStuck > 60) {
+            this.log('demo watchdog: car stationary >60f, escaping');
+            p.cx = Math.round(p.px / CELL); p.cy = Math.round(p.py / CELL);
+            p.px = p.cx * CELL; p.py = p.cy * CELL;
+            p.dir = this.demoChoose(p) || p.dir;
+            this.demoStuck = 0;
+          }
+        } else this.demoStuck = 0;
+        this.demoLastPx = p.px; this.demoLastPy = p.py;
+        input = {}; // demo never feeds the player instant-reverse path
+      }
+      if (input.dir) {
+        p.want = input.dir;
+        if (input.dir === OPP[p.dir] &&
+            !this.isWall(p.cx - DIRS[p.dir][0], p.cy - DIRS[p.dir][1])) {
+          // instant reverse mid-cell, only into a road cell behind
+          p.cx -= DIRS[p.dir][0]; p.cy -= DIRS[p.dir][1]; p.dir = input.dir;
+        }
+      }
+      /* Smoke + fuel PROVEN from routine 0x0f64 (see REPORT v6):
+         - Activation (press edge, see sampleSmokeButton) only if no
+           smoke still pending (0x8291==0), not a challenging round
+           (round counter &3 != 0), in game, and fuel tens digit >= 3
+           (the 2-tens cost loop aborts at zero, so <30 units cannot
+           smoke at all). Cost 20 units, pending = 3.
+         - Each frame while pending > 0, one placement is attempted
+           in the cell behind the car, only at a cardinal heading
+           and only onto plain road tile 0x81 (not wall/flag/rock/
+           existing smoke). Failure does NOT decrement pending, so
+           the 3 puffs trail out as the car advances cell by cell;
+           holding the button adds nothing.
+         - Placed smoke has no expiry timer in code: it stays until
+           a red car spins in it and erases it on recovery, or the
+           round is redrawn. No simultaneous cap besides fuel. */
+      if (this.sampleSmokeButton(input) && this.smokePending === 0 &&
+          !this.challenging && Math.floor(this.fuelUnits / 10) >= 3) {
+        this.fuelUnits -= 20;
+        this.smokePending = 3;
+        this.log('smoke activation: 3 puffs, -20 fuel');
+      }
+      if (this.smokePending > 0 && p.heading % 3 === 0) {
+        const bx = p.cx - DIRS[p.dir][0], by = p.cy - DIRS[p.dir][1];
+        const plainRoad = !this.isWall(bx, by) &&
+          !this.smokes.some(s => s.x === bx && s.y === by) &&
+          !this.flags.some(f => !f.taken && f.x === bx && f.y === by) &&
+          !this.rocks.some(r => r.x === bx && r.y === by);
+        if (plainRoad) {
+          this.smokes.push({ x: bx, y: by });
+          this.smokePending--;
+          this.sound.r4 |= 0x10; // smoke puff song5 (0x1006)
+        }
+      }
+      // fuel drain: 1 unit every fuelPeriod frames (0x1ecc/0x8269)
+      if (this.fuelUnits > 0 && ++this.fuelCounter >= this.fuelPeriod) {
+        this.fuelCounter = 0;
+        this.fuelUnits--;
+        // low-fuel warning song6 (0x1f0b): ones digit 0 and tens < 10
+        if (this.fuelUnits > 0 && this.fuelUnits < 100 && this.fuelUnits % 10 === 0)
+          this.sound.r4 |= 0x20;
+      }
+      this.fuel = this.fuelUnits / 600;
+      let speedScale = 1;
+      if (this.fuelUnits <= 0) speedScale = 0.45; // slow-down factor approximated
+      this.moveCar(p, speedScale,
+        c => this.demo ? this.demoChoose(c) : this.playerChoose(c));
+      if (++this.headCounter >= 4) { // heading step every 4 frames (0x824b)
+        this.headCounter = 0;
+        this.stepHeading(p);
+        for (const red of this.reds) if (red.stun <= 0) this.stepHeading(red);
+      }
+      // flags
+      for (const f of this.flags) {
+        if (!f.taken && f.x === Math.round(p.px / CELL) && f.y === Math.round(p.py / CELL) &&
+            Math.abs(p.px - f.x * CELL) < 13 && Math.abs(p.py - f.y * CELL) < 13) {
+          /* Flag collect PROVEN (0x19a1, caller countdown b: S=1, L=2,
+             normal>=3): score counter 8250 increments per flag and
+             points = counter*100, doubled if S-double bit (8023 bit0)
+             is on -- S sets it before scoring, so S itself doubles,
+             and every later flag this life/round doubles. L sets bit1
+             and after flag points the fuel tally runs (1e6b), unless
+             it was the 10th flag. Sound trigger 89f4: bit3 for S,
+             bit2 otherwise (not reproduced; music round). */
+          f.taken = true; this.flagsTaken++; this.flagScoreCount++;
+          this.sound.r4 |= (f.kind === 'S' ? 0x08 : 0x04); // flag song4/song3 (0x19aa)
+          if (f.kind === 'S') this.specialDouble = true;
+          let pts = this.flagScoreCount * 100 * (this.specialDouble ? 2 : 1);
+          this.addScore(pts);
+          this.popups.push({ x: f.x * CELL, y: f.y * CELL, text: String(pts), ttl: 70 });
+          this.log(`flag ${this.flagsTaken}/10 ${f.kind || 'normal'} +${pts}`);
+          if (this.flagsTaken >= 10) {
+            this.sound.r4 &= 0x3f; this.sound.r5 = 0x28; // clear jingle 8/9/10 (0x1aec)
+            this.log('all 10 flags: round clear -> tally -> round ' + (this.round + 1));
+            this.state = 'clear'; this.clearStage = 'pre'; this.stateTicks = 0;
+          } else if (f.kind === 'L') {
+            this.startTally('L');
+          }
+          return; // collect routine holds the frame; resume next tick
+        }
+      }
+      // rocks
+      for (const r of this.rocks)
+        if (r.x === Math.round(p.px / CELL) && r.y === Math.round(p.py / CELL) &&
+            Math.abs(p.px - r.x * CELL) < 11 && Math.abs(p.py - r.y * CELL) < 11)
+          return this.die('rock');
+      // smoke has no expiry (see above); red stun below
+      const redsFrozen = this.challenging && this.fuel > 0;
+      for (const red of this.reds) {
+        if (red.cooldown > 0) red.cooldown--;
+        /* Smoke stun PROVEN from Z80 code (0x0d31/0x0185): red car whose
+           cell tile is smoke (0xbd-0xc5) gets timer 0x88=136, spin flag
+           set, steering cooldown 0x82=130. While spinning it does not move;
+           heading advances one table entry every 4 frames (timer & 3 == 0),
+           34 steps = 2 full spins + 10. On recovery the smoke under it is
+           erased and it drives on with steering decisions suppressed while
+           the 130-frame cooldown runs down. */
+        if (red.stun > 0) {
+          if (red.stun % 4 === 0) red.heading = (red.heading + 1) % 12;
+          if (--red.stun === 0) {
+            red.cooldown = 130;
+            const rx = Math.round(red.px / CELL), ry = Math.round(red.py / CELL);
+            this.smokes = this.smokes.filter(s => !(s.x === rx && s.y === ry));
+            this.log('red car recovered from smoke spin');
+          }
+          if (Math.abs(red.px - p.px) < 13 && Math.abs(red.py - p.py) < 13)
+            return this.die('red car');
+          continue;
+        }
+        const rcx = Math.round(red.px / CELL), rcy = Math.round(red.py / CELL);
+        const smoke = this.smokes.find(s => s.x === rcx && s.y === rcy);
+        if (smoke) {
+          red.stun = 136; // smoke erased on recovery, as original
+          this.log('red car ate smoke: spinning');
+          continue;
+        }
+        if (!redsFrozen) this.moveCar(red, 1, c => this.redChoose(c));
+        if (Math.abs(red.px - p.px) < 13 && Math.abs(red.py - p.py) < 13)
+          return this.die('red car');
+      }
+      for (const pop of this.popups) pop.ttl--;
+      this.popups = this.popups.filter(pop => pop.ttl > 0);
+      // Fuel-out has no death entry in the original code (only the two
+      // crash entries above); the car just slows and cannot smoke.
+    }
+  }
+
+  /* ---------- rendering (288x224, integer pixels) ---------- */
+  class Renderer {
+    constructor(game, canvas) {
+      this.g = game; this.canvas = canvas; this.ctx = canvas.getContext('2d');
+      this.viewW = W; this.viewH = H; // exact original unless expanded
+      this.zoom = 1; // fullscreen-only real-time 2x zoom (Syste 2026-12-23)
+      this.tileCache = new Map(); this.sprCache = new Map();
+      /* Maze layer built with the ORIGINAL tile-generation logic decoded
+         from program code: each maze cell expands to 3x3 tiles; wall cells
+         pick edge tiles from neighbour masks (tables at CPU 0x2505/0x2529),
+         road/flag/rock cells from the 9-tile groups at CPU 0x2552.
+         Tables are read from ROM bytes at runtime. */
+      this.mazeLayers = game.maps.map((map, mi) => {
+        const c = document.createElement('canvas'); c.width = WORLD_W; c.height = WORLD_H;
+        const x = c.getContext('2d');
+        for (let cy = 0; cy < MH; cy++) for (let cx = 0; cx < MW; cx++)
+          this.drawCell(x, map, mi, cx, cy, map.wall[cy * MW + cx] ? this.wallValue(map, cx, cy) : 0,
+                        cx * CELL, cy * CELL);
+        return c;
+      });
+      // outside-maze flower pattern (3x3 tiles, base code per map)
+      this.flower = game.maps.map((map, mi) => {
+        const c = document.createElement('canvas'); c.width = CELL; c.height = CELL;
+        const x = c.getContext('2d'), base = 0x5c + 9 * mi;
+        for (let d = 0; d < 3; d++) for (let e = 0; e < 3; e++)
+          this.drawTileAttr(x, base + d * 3 + e, mi === 0 ? 0x51 : 0x52, e * 8, d * 8);
+        return c;
+      });
+    }
+    get expanded() { return this.viewW !== W || this.viewH !== H; }
+    setZoom(z) { this.zoom = z === 2 ? 2 : 1; return this.zoom; }
+    setView(w, h) {
+      w = Math.max(W, Math.round(w)); h = Math.max(H, Math.round(h));
+      if (w === this.viewW && h === this.viewH) return;
+      this.viewW = w; this.viewH = h;
+      this.canvas.width = w; this.canvas.height = h;
+    }
+    /* Non-maze pages (CAST/PUSH/briefing/high-score) in expanded
+       fullscreen (Syste 2026-12-23: start page was a square frame
+       in the middle): composition SPREADS over the fullscreen area
+       like gameplay -- background fills the whole view, original
+       element positions are remapped over the area left of the HUD
+       overlay (wider in landscape, taller in portrait), glyphs/
+       icons keep their original pixel size (positions spread,
+       nothing stretched). HUD is the same semi-transparent inset
+       overlay as gameplay. Non-fullscreen: identity layout, exact
+       original 288x224. Zoom does not apply to pages. */
+    pageLayout() {
+      if (!this.expanded)
+        return { sx: 1, sy: 1, ox: 0, oy: 0, hudX: PF_W, overlay: false };
+      /* Insets keep page content clear of the fixed overlays:
+         title/function buttons at top, joystick/smoke at bottom
+         (their positions never move). Landscape also shifts the
+         icon column right of the joystick. */
+      const land = this.viewW > this.viewH;
+      const ox = land ? 36 : 0, oy = land ? 46 : 104;
+      const availW = this.viewW - 80 - ox; // HUD overlay + 16px inset
+      const availH = this.viewH - oy - (land ? 8 : 64);
+      return { sx: availW / PF_W, sy: availH / H, ox, oy,
+               hudX: this.viewW - 80, overlay: true };
+    }
+    wallValue(map, cx, cy) {
+      // neighbour-wall mask bits from table CPU 0x2531; isolated wall = 0x87
+      const bits = this.g.rom.cpu.subarray(0x2531, 0x2531 + 9);
+      let v = 0, i = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++, i++) {
+        const x = cx + dx, y = cy + dy;
+        if (x >= 0 && y >= 0 && x < MW && y < MH && map.wall[y * MW + x]) v |= bits[i];
+      }
+      return v || 0x87;
+    }
+    /* one maze cell (value 0 road,1 flag,2 S,3 rock,4 L, >=0x80 wall mask)
+       drawn as its original 3x3 tile group at pixel x,y */
+    drawCell(ctx, map, mi, cx, cy, value, x, y) {
+      const cpu = this.g.rom.cpu;
+      for (let d = 0; d < 3; d++) for (let e = 0; e < 3; e++) {
+        let code, attr;
+        if (value & 0xf8) { // wall: neighbour-mask edge tile
+          const t = 0x2505 + (d * 3 + e) * 4;
+          let bits = 0;
+          if (cpu[t + 1] & value) bits |= 4;
+          if (cpu[t + 2] & value) bits |= 2;
+          if (cpu[t + 3] & value) bits |= 1;
+          code = cpu[0x2529 + bits];
+          attr = (0x0d + mi) | cpu[t]; // wall colour code cycles by map
+        } else { // road / flag / rock group
+          const b = cpu[0x2552 + value * 9 + d * 3 + e];
+          code = (b & 0x1f) | 0x80;
+          attr = (b & 0xc0) | 0x15 + ((b & 0x20) ? 1 : 0);
+        }
+        this.drawTileAttr(ctx, code, attr, x + e * 8, y + d * 8);
+      }
+    }
+    colorOf(colorCode, pen) { return this.g.pal[this.g.rom.lutProm[colorCode * 4 + pen] & 15]; }
+    tileCanvas(code, colorCode, flipX, flipY, transparent) {
+      const tpen = transparent === true ? 0 : transparent;
+      const key = (((code * 64 + colorCode) * 2 + (flipX ? 1 : 0)) * 2 + (flipY ? 1 : 0)) * 4 + (tpen == null ? 3 : tpen);
+      if (!this.tileCache.has(key)) {
+        const c = document.createElement('canvas'); c.width = 8; c.height = 8;
+        const x = c.getContext('2d'), pens = this.g.tiles[code];
+        for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
+          if (tpen != null && pens[row * 8 + col] === tpen) continue;
+          x.fillStyle = css(this.colorOf(colorCode, pens[row * 8 + col]));
+          x.fillRect(flipX ? 7 - col : col, flipY ? 7 - row : row, 1, 1);
+        }
+        this.tileCache.set(key, c);
+      }
+      return this.tileCache.get(key);
+    }
+    drawTile(ctx, code, colorCode, x, y) {
+      ctx.drawImage(this.tileCanvas(code, colorCode, 0, 0), x, y);
+    }
+    drawTileAttr(ctx, code, attr, x, y) {
+      // tile decode is in readable (pre-mirrored) orientation, so hardware flipX inverts
+      ctx.drawImage(this.tileCanvas(code, attr & 0x3f, !(attr & 0x40), attr & 0x80), x, y);
+    }
+    spriteCanvas(code, colorCode, flipX, flipY) {
+      const key = ((code * 64 + colorCode) * 2 + (flipX ? 1 : 0)) * 2 + (flipY ? 1 : 0);
+      if (!this.sprCache.has(key)) {
+        const c = document.createElement('canvas'); c.width = 16; c.height = 16;
+        const x = c.getContext('2d'), pens = this.g.sprites[code];
+        for (let row = 0; row < 16; row++) for (let col = 0; col < 16; col++) {
+          const pen = pens[row * 16 + col];
+          if (pen === 0) continue;
+          x.fillStyle = css(this.colorOf(colorCode, pen));
+          x.fillRect(flipX ? 15 - col : col, flipY ? 15 - row : row, 1, 1);
+        }
+        this.sprCache.set(key, c);
+      }
+      return this.sprCache.get(key);
+    }
+    drawCar(ctx, car, colorCode, x, y) {
+      // heading byte from ROM table 0x253a: code<<2 | flipY<<1 | flipX
+      const b = this.g.rom.cpu[0x253a + (car.heading || 0)];
+      ctx.drawImage(this.spriteCanvas(b >> 2, colorCode, b & 1, (b >> 1) & 1),
+                    Math.round(x) + 4, Math.round(y) + 4);
+    }
+    text(ctx, str, x, y, colorCode = 38) {
+      for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        if (code !== 32) ctx.drawImage(this.tileCanvas(code, colorCode, 0, 0, true), x + i * 8, y);
+      }
+    }
+    dot(ctx, code, cx, cy) {
+      const pens = this.g.dots[code];
+      for (let i = 0; i < 16; i++) {
+        if (pens[i] === 3) continue;
+        ctx.fillStyle = css(this.g.pal[16 + pens[i]]);
+        ctx.fillRect(cx + (i % 4), cy + ((i / 4) | 0), 1, 1);
+      }
+    }
+    /* Attract / main screen PROVEN from code (0x075a PUSH START page,
+       0x0594 CAST page): black background (tile 0x40 space, attr fill),
+       text written to playfield VRAM 0x8400+row*32+col, screen
+       x=col*8, y=(row-2)*8. CAST strings are the typewriter records at
+       CPU 0x22c8 (0x0719: one char per 3 halts, 0x20 terminator+delay);
+       icons are the original tile groups / car sprites at the same
+       VRAM positions. With credits (or free play) the original shows
+       the PUSH START page with bonus-car / credit lines instead.
+       Demo play follows the CAST page in the original (8021=0, silent);
+       our demo drive is approximated, labelled in REPORT. */
+    drawAttract(creditDisplay) {
+      const g = this.g, ctx = this.ctx;
+      ctx.imageSmoothingEnabled = false;
+      const coin = g.dipCoinage().label;
+      const credits = creditDisplay != null ? creditDisplay : g.credits;
+      const L = this.pageLayout();
+      const X = v => L.ox + Math.round(v * L.sx), Y = v => L.oy + Math.round(v * L.sy);
+      const txt = (s, x, y, c) => this.text(ctx, s, X(x), Y(y), c);
+      /* Opening backgrounds PROVEN from clear routine 0x20e5 (fills
+         playfield VRAM 8400-87ff with tile 0x40 = all pen0, attr =
+         caller A; HUD VRAM untouched, so HUD is retained):
+           CAST page 0x0594: A=0x49 -> colour 9 pen0 = ORANGE
+             (255,151,71, road colour); attr rows 2-5 overwritten
+             0x4a (0x05e1) -> colour 10 pen3 = RED title; body text
+             colour 9 pen3 = white; copyright attr 0x47 colour 7
+             pen1 = red. Left icon strip tile 0x81 (all pen2) with
+             colours 22/21/5 pen2 = orange too: uniform orange.
+           PUSH START page 0x0778: A=0x66 -> colour 38 pen0 = BLACK,
+             white text. (Syste 2026-12-23: opening screen orange;
+             old build drew CAST black with a yellow title.) */
+      if (credits > 0 || coin === 'FREE PLAY') {
+        ctx.fillStyle = css(this.colorOf(38, 0)); // black
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
+        this.drawHud(false, L.hudX, 0, L.overlay); // HUD retained
+        // PUSH START page 0x075a, attr 0x66 fill (colour code 38):
+        // strings/VRAM proven -- PUSH 8566, bonus 85c2/8602 (two) or
+        // 85e3 (one), FREE/CREDIT 866a, copyright 8725/8765.
+        // No blink, no timeout, no 1P/2P text in original.
+        txt('PUSH START BUTTON', 48, 72, 38);
+        const at = g.dipBonus().at;
+        if (at.length >= 2) {
+          txt('1ST BONUS FOR', 16, 96, 38);
+          txt(String(at[0]), 136, 96, 38);
+          txt('PTS', 184, 96, 38);
+          txt('2ND BONUS FOR', 16, 112, 38);
+          txt(String(at[1]), 128, 112, 38);
+          txt('PTS', 184, 112, 38);
+        } else if (at.length === 1) {
+          txt('BONUS CAR FOR', 24, 104, 38);
+          txt(String(at[0]), 136, 104, 38);
+          txt('PTS', 184, 104, 38);
+        }
+        if (coin === 'FREE PLAY') txt('FREE PLAY', 80, 136, 38);
+        else {
+          txt('CREDIT', 80, 136, 38);
+          txt(String(Math.min(99, credits)), 136, 136, 38);
+        }
+        for (const [yy, yr, suf] of [[184, '1980', '1ST'], [200, '1981', '2ND']]) {
+          ctx.drawImage(this.tileCanvas(0x12, 38, 0, 0, true), X(40), Y(yy));
+          for (let i = 0; i < 7; i++)
+            ctx.drawImage(this.tileCanvas(0x19 + i, 38, 0, 0, true), X(56) + i * 8, Y(yy));
+          txt(yr + ' ' + suf, 120, yy, 38);
+        }
+        return;
+      }
+      ctx.fillStyle = css(this.colorOf(9, 0)); // orange opening
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
+      this.drawHud(false, L.hudX, 0, L.overlay); // HUD retained
+      /* CAST layout/timing re-derived from code 0x0594-0x06c5 and
+         string records 0x22c8 (Syste photo 2026-12-23: cars
+         overlapped/clipped, flag icons wrong, SMOKE SCREEN cut,
+         namco over INSERT COIN). Typewriter 0x0719: 3 halts per
+         char, terminator 3+32 halts, so each string takes
+         len*3+35 frames; starts: NEW 0, CAST 68, MY CAR 127,
+         RED CAR 180, CHECK 236, SPECIAL 304, LUCKY 396,
+         ROCK 482, SMOKE 568, namco 639, done 695, then ~62f
+         wait (0x06b9) before demo = 757 total. Old budget model
+         (len+4 chars, 660f attract) cut SMOKE SCREEN/namco off.
+         VRAM 0x8400+row*32+col -> x=col*8, y=(row-2)*8:
+           8488 NEW RALLY-X x64 y16 red (attr 0x4a)
+           84ca "@CAST@@@" -> CAST x88 y32 (leading space tile)
+           8527/8567 MY/RED CAR x56 y56/72; car sprites slot0/1
+             code 0xf0 (sprite60 UP, not right), X byte 0x1e=30,
+             Y bytes 0xae/0x9c -> tops y49/67, colours 1/2
+             (0x060b-0x06f5; cocktail flip 81a8 not implemented)
+           85a7/85e7/8627 CHECK/SPECIAL/LUCKY x56 y88/104/120;
+             flag icons are 2-row tile groups attr 0x56
+             (colour 22: pen2 orange bg, pen1 yellow flag,
+             pen3 red S/L -- no black box; old colour 49 was
+             black/red single tile at wrong x):
+             CHECK   87@(32,88) 88@(24,96) 89@(32,96)
+             SPECIAL 8a@(24,104) 87@(32,104) 88/89@(24/32,112)
+             LUCKY   8b@(24,120) 87@(32,120) 88/89@(24/32,128)
+           8687 ROCK x56 y144, rock tiles 94-9c attr 0x55 @(24,136)
+           86e7 SMOKE SCREEN x56 y168, smoke bd-c5 attr 0x45 @(24,160)
+           876b namco tiles 19-1f x88 y200 attr 0x47 red.
+         Icons are written just before their label string.
+         There is NO "INSERT COIN" text on the CAST page in the
+         original (no such string/record; old blink line was
+         invented and overlapped namco) -- removed. */
+      const t = g.attractTicks;
+      const tw = (str, x, y, c, s) => {
+        const n = Math.max(0, Math.min(str.length, Math.floor((t - s) / 3)));
+        if (n > 0) txt(str.slice(0, n), x, y, c);
+      };
+      tw('NEW RALLY-X', 64, 16, 10, 0); // red on orange (attr 0x4a)
+      tw('CAST', 88, 32, 9, 71); // "@CAST@@@" starts 68, space first
+      if (t >= 127) ctx.drawImage(this.spriteCanvas(60, 1, 0, 0), X(30), Y(49));
+      tw('MY CAR', 56, 56, 9, 127);
+      if (t >= 180) ctx.drawImage(this.spriteCanvas(60, 2, 0, 0), X(30), Y(67));
+      tw('RED CAR', 56, 72, 9, 180);
+      const flagIcon = (s, topLeft) => {
+        // topLeft = S/L tile code, or null for plain CHECK POINT
+        if (topLeft != null) this.drawTileAttr(ctx, topLeft, 0x56, X(24), Y(s));
+        this.drawTileAttr(ctx, 0x87, 0x56, X(32), Y(s));
+        this.drawTileAttr(ctx, 0x88, 0x56, X(24), Y(s) + 8);
+        this.drawTileAttr(ctx, 0x89, 0x56, X(32), Y(s) + 8);
+      };
+      if (t >= 236) flagIcon(88, null);
+      tw('CHECK POINT', 56, 88, 9, 236);
+      if (t >= 304) flagIcon(104, 0x8a); // red S on orange
+      tw('SPECIAL CHECK POINT', 56, 104, 9, 304);
+      if (t >= 396) flagIcon(120, 0x8b); // red L on orange
+      tw('LUCKY CHECK POINT', 56, 120, 9, 396);
+      if (t >= 482) for (let d = 0; d < 3; d++) for (let e = 0; e < 3; e++)
+        this.drawTileAttr(ctx, 0x94 + d * 3 + e, 0x55, X(24) + e * 8, Y(136) + d * 8);
+      tw('ROCK ( DANGER ! )', 56, 144, 9, 482);
+      if (t >= 568) for (let d = 0; d < 3; d++) for (let e = 0; e < 3; e++)
+        this.drawTileAttr(ctx, 0xbd + d * 3 + e, 0x45, X(24) + e * 8, Y(160) + d * 8);
+      tw('SMOKE SCREEN', 56, 168, 9, 568);
+      // copyright tiles 0x19-0x1f at VRAM 0x876b (x88,y200),
+      // typewritten from frame 639 like the other records
+      const nn = Math.max(0, Math.min(7, Math.floor((t - 639) / 3)));
+      for (let i = 0; i < nn; i++)
+        ctx.drawImage(this.tileCanvas(0x19 + i, 47, 0, 0, true), X(88) + i * 8, Y(200));
+    }
+    /* Challenging briefing page, re-derived from code 0x09d3
+       (Syste 2026-12-23: black bonus interface differed):
+       20e5 clears VRAM to tile 0x40, attr 0x49 everywhere, then
+       attr rows 2-8 = 0x4a. Glyph pen3: colour 10 (0x4a&0x3f) =
+       red for the title row, colour 9 (0x49&0x3f) = white for
+       everything else. CORRECTION (Syste comparison photos
+       2026-12-23): 20e5 clears ONLY playfield VRAM 8400-87ff;
+       tile 0x40 is all pen0 and colour 9/10 pen0 = orange
+       (255,151,71, the road colour), so the briefing is an
+       ORANGE playfield with the right HUD (HI-SCORE/1UP/FUEL/
+       radar/lives/ROUND) retained live -- not a full-screen
+       black page. Old drawBrief wiped the HUD, which is why
+       the score 'completely disappeared' during briefing. Strings are the
+       sequential records at CPU 0x227f ('@' = space tile 0x40,
+       0x20 = terminator) written by typewriter 0x0719: 3 halts
+       per char, then 32 halts at the terminator. VRAM address
+       0x8400+row*32+col -> x=col*8, y=(row-2)*8:
+         84e4 CHALLENGING STAGE   x32  y40  red
+         854b NO. + number        x88  y64  (number at x112,
+              value = (roundByte>>2)&0x3f, decimal via 0x0703)
+         rock tiles 0x94-0x9c attr 0x55 at 85aa -> x80 y88
+         85ce " =@" + rock count  x112 y96 (count x128)
+         red-car sprite slot0: code 0xf0 (sprite60, up), X byte
+              0x58=88, Y byte 0x64 -> top y=223-0x64=123, colour 2
+         864e " =@" + red count   x112 y128 (count x128)
+         86a4 RED CARS DON'T MOVE x32  y152
+         86e3 UNTIL FUEL RUNS OUT. x24 y168
+       Numbers/icons appear instantly after the preceding string's
+       32-halt terminator delay. Timeline (frames from briefing
+       start, song15x2 starts simultaneously): strings end at
+       83/124/162/200/289/381, then 129-halt hold = 510 total.
+       Old version had white title, NO. number shifted right,
+       rock/count 16px too high, car right-facing at wrong spot,
+       and compressed typewriter timing (page 385f, not 510f). */
+    drawBrief() {
+      const g = this.g, ctx = this.ctx;
+      const L = this.pageLayout();
+      const X = v => L.ox + Math.round(v * L.sx), Y = v => L.oy + Math.round(v * L.sy);
+      const txt = (s, x, y, c) => this.text(ctx, s, X(x), Y(y), c);
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = css(this.colorOf(9, 0)); // orange road colour
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
+      this.drawHud(false, L.hudX, 0, L.overlay); // HUD retained
+      const t = g.stateTicks - 61;
+      // typewriter: string starting at frame s shows char i at s+3(i+1)
+      const tw = (str, x, y, c, s) => {
+        const n = Math.max(0, Math.min(str.length, Math.floor((t - s) / 3)));
+        if (n > 0) txt(str.slice(0, n), x, y, c);
+      };
+      /* v28 (Syste non-fullscreen photo): rock/count Y was +16
+         (104/112), overlapping the red car at y123. VRAM rows:
+         85aa row13 -> y88, 85ce row14 -> y96; rock bottom 112,
+         car top 123, separated as original. Same coordinates in
+         both interfaces; fullscreen only spreads positions. */
+      tw('CHALLENGING STAGE', 32, 40, 10, 0);
+      tw('NO.', 88, 64, 9, 83);
+      if (t >= 124) {
+        txt(String(((g.round + 1) >> 2) & 0x3f), 112, 64, 9);
+        for (let d = 0; d < 3; d++) for (let e = 0; e < 3; e++)
+          // Briefing rock = original tiles 0x94-0x9c attr 0x55,
+          // exactly as CAST/maze rock (colour 21, no flips in
+          // drawTileAttr convention; pen2 = briefing orange, so
+          // no box). v26 hand-flipped both axes per tile and made
+          // pen2 transparent: multicolour noise (Syste photo).
+          this.drawTileAttr(ctx, 0x94 + d * 3 + e, 0x55,
+                            X(80) + e * 8, Y(88) + d * 8);
+      }
+      tw(' =', 112, 96, 9, 124);
+      if (t >= 162) {
+        txt(String(g.rocks.length), 128, 96, 9);
+        ctx.drawImage(this.spriteCanvas(60, 2, 0, 0), X(88), Y(123));
+      }
+      tw(' =', 112, 128, 9, 162);
+      if (t >= 200) txt(String(g.reds.length), 128, 128, 9);
+      tw("RED CARS DON'T MOVE", 32, 152, 9, 200);
+      tw('UNTIL FUEL RUNS OUT.', 24, 168, 9, 289);
+    }
+    /* High-score page PROVEN (0x1c66-0x1cec): VRAM cleared attr
+       0x75, string records 0x1d3d (attr,len,text) at VRAM
+       8507/8586/85c9/8686/86c8; score digits at 8628 flashing
+       on/off every 16f (loop 0x1c98); songs21/22; no name entry. */
+    drawHighScore() {
+      const g = this.g, ctx = this.ctx;
+      const L = this.pageLayout();
+      const X = v => L.ox + Math.round(v * L.sx), Y = v => L.oy + Math.round(v * L.sy);
+      const txt = (s, x, y, c) => this.text(ctx, s, X(x), Y(y), c);
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = css(this.colorOf(53, 0)); // attr 0x75 pen0
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
+      this.drawHud(false, L.hudX, 0, L.overlay); // HUD retained
+      txt('YOU DID IT !!', 56, 48, 53);
+      txt('THE HIGH SCORE', 48, 80, 52);
+      txt('OF THE DAY.', 72, 96, 52);
+      if (g.gameoverPhase === 'hiscore' &&
+          Math.floor(g.stateTicks / 16) % 2 === 1)
+        txt(g.scoreText(g.hiScore), 64, 136, 53);
+      txt('GO FOR THE WORLD', 48, 144, 54);
+      txt('RECORD NOW !!', 64, 160, 54);
+    }
+    drawHud(hideReds, hx = PF_W, hy = 0, overlay = false) {
+      const g = this.g, ctx = this.ctx, p = g.player;
+      /* HUD column, layout after the original: HI-SCORE / 1UP / FUEL /
+         radar (plain blue, dots only) / lives / ROUND, all inside 64px.
+         Expanded fullscreen: same column as a semi-transparent
+         overlay at top-right over the widened maze (overlay=true);
+         text/dots stay opaque for readability. */
+      const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+      ctx.fillStyle = overlay ? 'rgba(0,0,0,0.55)' : '#000';
+      ctx.fillRect(hx, hy, 64, H);
+      /* Score rows PROVEN (HUD templates 0x222f-0x225f, attr copy
+         calls): HI-SCORE label attr 0x66, hi value attr 0x70
+         (colour 48, pen3 red), 1UP attr 0x66, score attr 0x72
+         (colour 50, pen3 cyan); 8-digit blank-padded values fill
+         the 64px column. Old codes 47/44 have pen3 BLACK -- the
+         digits were drawn black-on-black, i.e. score completely
+         invisible (Syste 2026-12-23: 分數直頭唔見咗). */
+      this.text(ctx, 'HI-SCORE', hx, hy, 38);
+      this.text(ctx, g.scoreText(g.hiScore), hx, hy + 8, 48);
+      this.text(ctx, '1UP', hx, hy + 16, 38);
+      this.text(ctx, g.scoreText(g.score), hx, hy + 24, 50);
+      this.text(ctx, 'FUEL', hx + 16, hy + 44, 20);
+      ctx.fillStyle = overlay ? rgba(g.pal[11], 0.8) : css(g.pal[11]);
+      ctx.fillRect(hx + 2, hy + 54, 60, 5);
+      ctx.fillStyle = g.fuel > 0.25 ? css(g.pal[3]) : css(g.pal[2]);
+      ctx.fillRect(hx + 2, hy + 54, Math.round(60 * g.fuel), 5);
+      const ry = hy + 66;
+      ctx.fillStyle = overlay ? rgba(g.pal[5], 0.78) : css(g.pal[5]);
+      ctx.fillRect(hx, ry, 64, 112);
+      for (const f of g.flags) {
+        if (f.taken) continue;
+        if (f.kind === 'S' && g.state === 'play' && (g.tickCount >> 4) % 2) continue;
+        this.dot(ctx, f.kind ? 1 : 2, hx + f.x * 2 - 1, ry + f.y * 2 - 1);
+      }
+      if (!hideReds) for (const red of g.reds) this.dot(ctx, 0, hx + red.cx * 2 - 1, ry + red.cy * 2 - 1);
+      this.dot(ctx, 3, hx + p.cx * 2 - 1, ry + p.cy * 2 - 1);
+      /* Life icons PROVEN (0x0b2f): spare cars only (lives-1),
+         tiles 0xb0-0xb3 in 2x2 (VRAM ix+0/+1/+32/+33), attr 0x63
+         -> colour 35, NO flips (attr bit6 set / bit7 clear in
+         drawTileAttr convention); tile glyph is pen2 only and
+         colour35 pen2 = solid yellow (255,255,0) -- original
+         photo solid-yellow cars. v18 passed flipX+flipY, which
+         flipped each 8x8 tile in place and fragmented every car
+         into four corner pieces (Syste photo 2026-12-23).
+         Original steps ix by 2 tiles (0x0b59: l=(l+2)&~8), so
+         icons are 16px apart and 4 fill the 64px column exactly;
+         old 21px spacing pushed the 4th car off-screen. */
+      for (let i = 0; i < Math.max(0, Math.min(4, g.lives - 1)); i++)
+        for (let d = 0; d < 2; d++) for (let e = 0; e < 2; e++)
+          ctx.drawImage(this.tileCanvas(0xb0 + d * 2 + e, 35, false, false, true),
+                        hx + i * 16 + e * 8, hy + 182 + d * 8);
+      this.text(ctx, 'ROUND', hx, hy + 204, 38);
+      // right-align round number inside the column (2-digit rounds
+      // overflowed past the right edge at fixed hx+56)
+      this.text(ctx, String(g.round),
+                hx + 64 - String(g.round).length * 8, hy + 204, 38);
+    }
+    draw() {
+      const g = this.g, ctx = this.ctx, p = g.player, mi = g.mapIndex();
+      if (g.state === 'attract') { this.drawAttract(); return; }
+      if (g.state === 'gameover' &&
+          (g.gameoverPhase === 'hiscore' ||
+           (g.gameoverPhase === 'wait' && g.newHiScore))) {
+        this.drawHighScore();
+        return;
+      }
+      if (g.state === 'ready' && g.readyPhase() === 'push') {
+        this.drawAttract(g.readyCreditDisplay);
+        return;
+      }
+      if (g.state === 'ready' && g.readyPhase() === 'brief') {
+        this.drawBrief();
+        return;
+      }
+      ctx.imageSmoothingEnabled = false;
+      /* Maze viewport: original 224x224 playfield normally; in
+         expanded fullscreen the whole canvas is maze viewport
+         (wider in landscape, taller in portrait) at uniform pixel
+         scale, camera centred on the player. Area beyond the maze
+         bounds is filled with the maze's outermost frame/border
+         pattern (the flower tile group the original tile-gen puts
+         outside the maze, all four sides), tiled in world
+         coordinates -- never black, never stretched (Syste
+         2026-12-23). Sprites/flags/rocks/smoke/popups in the
+         expanded area draw with the same world->screen offset. */
+      const zoom = this.expanded ? this.zoom : 1;
+      const mw = (this.expanded ? this.viewW : PF_W) / zoom, mh = this.viewH / zoom;
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, this.viewW, this.viewH);
+      let camX = Math.round(p.px + 12 - mw / 2);
+      let camY = Math.round(p.py + 12 - mh / 2);
+      /* NO camera clamp (v22 fix, Syste: fullscreen showed no
+         four-side frame). v21 clamped the expanded camera inside
+         the maze, so the outer frame/border beyond the maze
+         bounds could never appear unless the viewport was wider
+         than the whole maze. Original camera centres the player
+         and lets the frame show past the edges; expanded view
+         does the same on all four sides, flower frame pattern
+         filling everything beyond the maze. */
+      ctx.save(); if (zoom !== 1) ctx.scale(zoom, zoom);
+      ctx.beginPath(); ctx.rect(0, 0, mw, mh); ctx.clip();
+      const pat = this.flower[mi];
+      for (let y = -((camY % CELL) + CELL) % CELL; y < mh; y += CELL)
+        for (let x = -((camX % CELL) + CELL) % CELL; x < mw; x += CELL)
+          ctx.drawImage(pat, x, y);
+      ctx.drawImage(this.mazeLayers[mi], -camX, -camY);
+      const map = g.map();
+      for (const f of g.flags) {
+        if (f.taken) continue;
+        const fx = f.x * CELL - camX, fy = f.y * CELL - camY;
+        if (fx < -24 || fy < -24 || fx > mw || fy > mh) continue;
+        this.drawCell(ctx, map, mi, f.x, f.y, f.kind === 'S' ? 2 : f.kind === 'L' ? 4 : 1, fx, fy);
+      }
+      for (const r of g.rocks) {
+        const rx = r.x * CELL - camX, ry = r.y * CELL - camY;
+        if (rx > -24 && ry > -24 && rx < mw && ry < mh)
+          this.drawCell(ctx, map, mi, r.x, r.y, 3, rx, ry);
+      }
+      for (const s of g.smokes) { // smoke screen: 3x3 tiles 0xbd-0xc5, attr 0x45
+        const sx = s.x * CELL - camX, sy = s.y * CELL - camY;
+        for (let d = 0; d < 3; d++) for (let e = 0; e < 3; e++)
+          this.drawTileAttr(ctx, 0xbd + d * 3 + e, 0x45, sx + e * 8, sy + d * 8);
+      }
+      const hideReds = g.state === 'ready' && g.readyPhase() === 'maze-noreds';
+      if (!hideReds) for (const red of g.reds)
+        this.drawCar(ctx, red, 2, red.px - camX, red.py - camY);
+      if (g.state === 'dying') {
+        // original crash explosion: 3x3 tiles 0xb4-0xbc, attr 0x46
+        const ex = Math.round(p.px / CELL) * CELL - camX;
+        const ey = Math.round(p.py / CELL) * CELL - camY;
+        for (let d = 0; d < 3; d++) for (let e = 0; e < 3; e++)
+          this.drawTileAttr(ctx, 0xb4 + d * 3 + e, 0x46, ex + e * 8, ey + d * 8);
+      } else if (g.state !== 'gameover') {
+        this.drawCar(ctx, p, 1, p.px - camX, p.py - camY);
+      } // gameover: BANG erased, player sprite slot reused (0x1c03)
+      for (const pop of g.popups)
+        this.text(ctx, pop.text, pop.x - camX, pop.y - camY - (70 - pop.ttl) / 3, 40);
+      ctx.restore();
+      // HUD overlay inset 16px from the right edge: 4px still
+      // clipped HI-SCORE/score/ROUND on Syste's phone in
+      // fullscreen briefing (photo 2026-12-23), so keep the whole
+      // 64px column well inside the view in every state.
+      if (this.expanded) this.drawHud(hideReds, this.viewW - 80, 0, true);
+      else this.drawHud(hideReds);
+      if (g.state === 'gameover' && g.gameoverPhase !== 'hiscore' &&
+          !(g.gameoverPhase === 'wait' && g.newHiScore)) {
+        // GAME OVER = sprites 56/57 (GA/OV + ME/ER), x104/120,
+        // y-top 107 (Y byte 0x74), colour 38 white (0x1c03)
+        const gx = this.expanded ? Math.round(this.viewW / 2) - 16 : 104;
+        const gy = this.expanded ? Math.round(this.viewH / 2) - 5 : 107;
+        ctx.drawImage(this.spriteCanvas(56, 38, 0, 0), gx, gy);
+        ctx.drawImage(this.spriteCanvas(57, 38, 0, 0), gx + 16, gy);
+      }
+      if (g.msgTicks > 0 && g.message)
+        this.text(ctx, g.message.slice(0, 24), Math.max(4, (this.expanded ? this.viewW : mw) / 2 - g.message.length * 4), 30, 40);
+      this.camX = camX; this.camY = camY;
+    }
+  }
+
+  /* Crash bang: discrete hardware noise circuit (89f4 bit7 latch),
+     not WSG/sample. Synthesised to Syste's soundtrack MY CAR CRASH
+     reference measurement 2026-12-22 (no sample embedded): onset
+     immediate, RMS decay ~exp(-t/0.32s) (-12dB @0.4s, -27dB @0.9s,
+     -42dB @1.5s, inaudible ~1.7s), spectrum 83% <200Hz / 16%
+     200-500Hz / 1% >500Hz, centroid ~180Hz, no tonal peak.
+     White noise -> 2-pole lowpass 170Hz -> exp decay, 1.8s.
+     Old version was 0.7s with 900->60Hz sweep: too short/bright. */
+  function makeBang(sampleRate) {
+    const dur = 1.8, n = Math.floor(sampleRate * dur);
+    const out = new Float32Array(n);
+    let seed = 0x2545f491;
+    const rnd = () => { // xorshift32, deterministic
+      seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+      return ((seed >>> 0) / 4294967296) * 2 - 1;
+    };
+    // RBJ biquad lowpass, fc=170Hz, Q=1/sqrt(2)
+    const w = 2 * Math.PI * 170 / sampleRate;
+    const alpha = Math.sin(w) / (2 * Math.SQRT1_2), cos = Math.cos(w);
+    const a0 = 1 + alpha;
+    const b0 = (1 - cos) / 2 / a0, b1 = (1 - cos) / a0, b2 = b0;
+    const a1 = -2 * cos / a0, a2 = (1 - alpha) / a0;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, peak = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sampleRate;
+      const x = rnd();
+      const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = x; y2 = y1; y1 = y;
+      const env = Math.min(1, t / 0.005) * Math.exp(-t / 0.32);
+      out[i] = y * env;
+      peak = Math.max(peak, Math.abs(out[i]));
+    }
+    const g = peak > 0 ? 0.9 / peak : 0;
+    for (let i = 0; i < n; i++) out[i] *= g;
+    return out;
+  }
+
+  return { TICK_HZ, TICK_MS, W, H, PF_W, CELL, MW, MH, expandedView, fsView, makeRom, buildPalette,
+           decodeTiles, decodeSprites, decodeDots, extractMaps, DIP, defaultDsw,
+           Game, Renderer, SoundDriver, WsgRenderer, makeBang };
+})();
+if (typeof module !== 'undefined') module.exports = NRX;
+</script>
+<script>
+(function(){
+  'use strict';
+  const logEl = document.getElementById('log');
+  const lines = [];
+  function log(msg){
+    try{
+      lines.push(new Date().toLocaleTimeString() + ' ' + msg);
+      while (lines.length > 30) lines.shift();
+      logEl.textContent = lines.join('\n');
+      logEl.scrollTop = logEl.scrollHeight;
+    }catch(e){}
+  }
+  window.addEventListener('error', e => log('⚠ ' + e.message));
+
+  /* ROM bytes: private build embeds them; public build would replace this
+     with user-supplied zip extraction into the same RomSource shape. */
+  const ROM_B64 = {"rx1-4.2m": "Dw0PDw8NDw8PDQ8PDw0PDw8NDw8PDQ8PDw0PDw8NDw8PDQ8PDw0PDw8NDw8PDQ8PDw0PDw8NDw8PDQ8PDw0PDwcPDg0PDw4NDw8ODQ8PDg0PDw4NDw8PCwcPDg0PDw4NDw8ODQ8PDg0PDw8LBw8ODQ8PDg0PDw4NDw8ODQ8PDwsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==", "rx1-3.7k": "PBs3Nz8/Pz8/Gz8/OD8/Pz4/Pz8/Kj8/Pz8/Pzo6Ojo=", "rx1-2.4n": "w8PDxGU2d8jJ2tvs7f7Dw2NjYzR1xsf46erb3M3OY2M=", "nrx1-1.11n": "AAAHPx+A4Bhn0YcEaZG/9gAH9gAAB/YAAAf2AAAH9gA=", "rx1-6.8m": "AgIDAwICAwMDAwMDAwMDAwEBAwMBAQMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAADAwAAAwMDAwMDAwMDAwICAgICAgICAgICAgICAgIBAQEBAQEBAQEBAQEBAQEBAwMDAwMDAwMDAwMDAwMDAwICAgICAQECAgEBAgICAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==", "rx1-5.3p": "CAgICAgPDwgIAAAACAgICA8PDwgAAAgICAgPDwgIAAAICAgACA8PDwgICAAICAgAAAAACAAACAgICAAAAAgAAAgIDwgICA8ICAAAAAgPCAgPCAgAAAAIDwgICA8IAAAACAgIAAgIDw8AAAgICA8PDwAICAAPDwgICAgPCAAAAAgPAA8ADwAPAA8ADwAPAA8AAAAAAAAAAAAAAAAAAAAAAAECAwQFBgcICQoLDA0ODw8ODQwLCgkIBwYFBAMCAQAAAQECAgMDBAQFBQYGBwcICAkJCgoLCwwMDQ0ODg8PAAAPDw8PDw8PDw8PDw8PDw8PAAAAAAAAAAAAAAAAAAAAAA==", "nrx_prg4.1l": "IaiLNgrNKCrNUio6qYunKAyvMqmLMg6KIfWJy6469InLTyg5IaiLNgs6D4qnIBE8Mg+KMq2LzdUqNgDN3yo2ASGsizYAzQIqzVIqIfSJy446qYunKAevMg+KMqmLOq2LpygQIayLND4GvjAHrzKtizIPijr1ict3KDEhqIs2DzoQiqcgCD4CMhCKzTsqzQIqzVIqOqmLpygSrzKpi807KiEQijUgBSH1icu2OvSJy38oDyGAoT7/dz0g/Hch9InLvjr1ict/KEAhqIs2EjoRiqcgBzwyEYrNOyrNAirNUiohqIs2E80VKs1SKiGoizYUzSgqzVIqOqmLpygMrzKpizIRiiH1icu+OvWJy1fKRikhqIs2FToSiqcgBzwyEorNOyrNAirNUiohqIs2Fs0VKs1SKjqpi6fKRimvMqmLMhKKIfWJy5avMvaJOhSKpyg2IaiLNgA6FoqnIA48MhaKzdUqNgDN3yo2Ac0CKs1SKiEpijU6qYunKEOvMqmLMhaKIRSKNRg2OhOKpygwIaiLNgE6FYqnIA48MhWKzdUqNgDN3yo2Ac0CKs1SKjqpi6coC68yqYsyFYohE4o1IYiLERGhAQQA7bA6lIsyFaE6l4syBaEhjIsRFqEBBADtsDqVizIaoTqYizIKoSGQixEboQEEAO2wOpaLMh+hOpmLMg+hySGXiyKeiyGIiyKaiyGUiyKci8khmIsinoshjIsimoshlYsinIvJIZmLIp6LIZCLIpqLIZaLIpyLyc3VKjYAIzYAIzYAzd8qNgEjNgEjNgHJIfWJy4Y6qIshWCvN9CpeI1bN1Sp+6834Kn7+/8rpKuYP6yH9Ks30Kk4jRut+5vDLP8s/yz/LP6coBcs4yxk9IPntW5qLeRIPDw8PExJ4ExIPDw8PExLrzd8qTus+CO1bnIsS5SFoijqoi834Kn7tW56LEuF5I77YzdUqNDTN3yo2AMkhSIo6qIvN+CrJISiKOqiLzfgqySqcizYAPgEyqYvJhzABJIVv0CTJUIEAiSaRyJnsop2s4LbAwUXNetlp5hz0AAAhPCsRaIoBGADtsD4BMq6LIQiKBhg2ACMQ+68ylIsylYsylovJBgcABwcEBwcHBwcHAAcHBAcHBgUHBAcHEA0N/wUt/CxvLI4sciydLKYsvSzWLNgs2izrLAAAiCsJLA4tRS1CLtQuBi8mL0svuy85LJMIDASTCAwEgwgMBIMIDASTCAwEkwgMBIMIDASDCAwEkwgMBJMIDASDCAwEgwgMBJMIDASTCAwEgwgMBIMIDASoCAwEqAgMBJgIDASYCAwEqAgMBKgIDASYCAwEmAgMBJMIDASTCAwEgwgMBIMIDASTCAwEkwgMBIMIDASDCAwE/3oYdwx6DGAMdwx6DGAMdwx1DHMMcAxzMHAMcwx1DHMMdwx1DHMMdQx3DHMYcAyKMHMMcQyKDHMMcgyKDIgMigyIDIYMgwyIDIcMgySIDIYMgwyBDIMMhgyIDIkMigxyDIoMiAyHMKEEpngCewJhAmMCZgJoAmsCeAJ7AmECYwJmAmgCawJ7AmECYwJmAmgCawJRAv+WAZcBmAGZAf+JDAwDiQwMA4kMDAOJDAwDiQwMA4kM/2gEagRoBGoEaARqBGgEagRoBGoEaARqBP8MCAwIdgx6DGEMeAx7DHoMZhIMEP9jAWUFZwVoBWoFUAVSBVMF/3kEYQR7BGIE/2QEYQRjBHsE/5MMqgaRBpMGlgaYBpoGgwaBBoMGDAaGDIMGgQaTDKoGkQaTBpYGmAaaBoMGgQaZBpoGlwwMDP+TCAwEkwgMBIMIDASDCAwEkwgMBJMIDASDCAwEgwgMBJMIDASTCAwEgwgMBIMIDASTCAwEkwgMBIMIDASDCAwEkwgMBJMIDASDCAwEgwgMBJMIDASTCAwEgwgMBIMIDASqCAwEqggMBJoIDASaCAwEmggMBKoIDASQCAwEkggMBJMIDASTCAwEgwgMBIMIDASTCAwEkwgMBIMIDASDCAwEkwgMBJMIDASDCAwEgwgMBJMIDASTCAwEgwgMBIMIDASTCAwEkwgMBIMIDASDCAwEkwgMBJMIDASDCAwEgwgMBKgJDASYCAwEqgkMBJoIDASTCAwEgwgMBIMMDAz/cwoMAnMMcAyKDHMMDAx2GHMKDAJzDHAMigxzDAwMcBhzCgwCcwxwDIoMcwx2DHgMeQx6DHkGegZ5BnoGeQZ6BAwCehQMBHoGeAZ3BnUGcwoMAnMMcAyKDHMMDAx2GHMKDAJzDHAMigxzDAwMcBhzCgwCcwxwDIoMcwx2DHgMeQxjDHoGeAZ2DHMMcQxyDHMMDAx4DHoEYQxlEGEEehB4DHoEYQxkEGEEehB4DHoEYQxlEGEEZQxmBGgMZgRkDGEEZAxhBHgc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", "nrx_prg3.1k": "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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==", "nrx_prg2.1e": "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", "nrx_prg1.1d": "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", "nrx_chg2.8d": "Dw8PDw8PDw8PDw8PDw8PD/Dw8PDw8PDw8PDw8PDw8PD/////////////////////AAAAAAAAAAAAAAAAAAAAAPDw8PDw8PDwMHDw8PDw8PDw8PDw8PDw8BAQAAAAABAQ8PDw8DAAAADw8PDwwAAAAPDw8HgeePDw8HgeDw8PHnjw8OHh8PDw8PDw8PDw8PDw8PDw8PDw8PB4eDw88PDw8PD89vD89vb88PP29vPw9vPw8PDw8PL+8PD29vb29vfwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//Dw8PDw8P8/fvz8/Pz88PDw8PDw8PD8/Pz8/Pz8/P//8PDw8PDw///w8PDw8PDw8PDw8PDw8Pz88PDw8PDw/wYEDwcHDAs/Dg8MCDweDQ8PAw3JwODw/w8MCzM2dnZ/Dw8PDQcDg48PCQ8LDAQWBnZ2dnR0cADfDw8MCDg4HBDwwfLy9PTw8JDQ0NDQkNDnDwcDg4HBgcYHCIDw8LDQ0NDQ0NB4PA8IODwODwkJDwDw8PDg8OEPAOCAsLDw4Q8BhwcPDwUHDwDQ8AcGDB4PAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADw4NDQ0NDQYPDgwODg4ODA8OBQUNDQ0GDwwLCw4NCwgPDgUFDQUFDg8MCw8ODwsMDw4NDQ0FDQ4PCgoKCggODg8GDQ0FBQUODwgLCA8PCwwPDgUNDQUFDg8MCwsICwsMDwYFDQ0NDQ4PCA8ODg0NDQ8OBQUNBQUODwwLCwwLCwwPDgUFBQUFDg8MCwsMDwsMAAELDwsBAQMAAAAAAAAAAA8DDQ0NDQ0DDwcKCgoKCgcPDw8PDw8PDw8JBgYGBgYJDwkGDg0LAA8PDw8FCwUPDw8ADQkOBgkPDw8PBQsFDw8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABCw8LAQEDAAAAAAAAAAAAAAAAAAAAAAAIDQ8NCAgMCw8JAAAAAAABAQEAAAAAAAgICAAAAAAADQ8JAAAAAAAPDw4WkPDw8P8PCWh8PD4eHww4cPDw8PD7Q8PB4PDw8P8PCWHh48PDx4eHgtDw8PD49fX59fX58P8+PjP6fj8+GPj8+vn4+PD88vL+8vLy8P+Hx4/Hxe3h6fr6+vr6+fDw8PDx548PDw4cPDh4ceePAPDw9pePDw8A8PDw8Ph5bSDw/w8PDw8PAPDx4eHpbS0vAA/////8y78ODRs7Ozkf/3/3e7u7szzPBwAHd3/zPd8HC43Nzc3DD47N3d/////3d3Vbszu8xm/////0TZ0cAzu7siqt3//8z//+7d3bt3zO7u7v8Q8PD///8z3d3u7t3d7v/u7gDws7Ozd3eR4PDumXf/////AP//d5nu3d0wcLi43Nww8PDM/////7uIcA9paQ8PDw8PDw8PDw8PDw8ADw8PDw8PAAAPDw8PDw8AAA8PDw8PDwAAh4eHh4eHAAAPDw8PDw8AAMPDw8PDwwAADw8PDw8PAADj4+Pj4+MAAA8PDw8PDwAA8/Pz8/PzAACPj4+Pj48AAPPz8/Pz8wAAz8/Pz8/PAADz8/Pz8/MAAO/v7+/v7wAA8/Pz8/PzAAD///////8AAPPz8/Pz8wAAAAAAAAAAAAAAAAAAADAwAAAAAAAAAAIAAAAAAAAACO4AzAAAAAAId2Z3ZmYAAABmZmZmzAAAAGZmZmYzAAAC7gDMAO4AAAJ3ZndmdwCAgAAAAADuAAAIZmZmZncAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAYGAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzGYzM/8zMwARM2ZmZjMRAP8AAHczM/8AETNmZndmZgAzMzN37syIADNmZmZmZjMA7jMzMzMz7gBmZmZ3MxEAAP8AAO4AAP8AZnd3d2ZmZgAzd///uzMzADMzMzMzMzMA7jMzd8zudwAzMzMzMzMzAP8AAO4AAP8Ad2ZmZndmZgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACIiIgAAAAIADMzMwAAAQMDi8+LBwcPHgg7fzsMDA8PCADu7u7u7gADAO7u/+7uADw8PDwvb29mh4aGhp/OzswMDDt/d2YIDAAAAAABAGb/ETMRAA8PDxbNi4sHDw9L4QwOBojM7syI7v9FAQAREQAePD5+3d27M+HDho6/nTMRzMyLjw8OGXcAM3f/dxEDdwAHj48HHjz4ETM7DA+Hw4d3IgAAAAAAAP/MM3dmAAAA8O2PDy4zdzOHDw8HiMyIAAAA7u7uRA8Pd3d3EQfv/wfMzM0BDw/w8AAACAwMDw+HD0Tu7u4AAAD/7wcRd3d3APAPDwHNzMwADw8MDAgAAAA=", "nrx1-7.8p": "AAAAAAAJDgEAAgUBAAwIAAADCAIAAwgOAAIIAAgCAgIIDw8PCAsJDwgLDwIAAgMHAAcDCgAKCAUABggFAAQIBQAMCAUABwMKAA4CBAADDwoAAwwHAAsIBwADCAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAADwgAAAIADQMEAA0JDgAAAAAADw8PAAAAAAADAAAAAAMDAAAAAwAOAgwACQAAAAAJCQAAAAkAAgAAAAACAgAAAAIAAAAGAAICAgUAAAAFAAACBQAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==", "nrx_chg1.8e": "zGYzMzMizAARImZmZjMRAMzMzMzMzP8AABEAAAAAMwDuM3fuzAD/ADNmABEzd3cA/2bM7jMz7gAzAAARAGYzAO7uZmb/ZmYAABEzZncAAADuAO4zMzPuAHdmdwAAZjMA7gAA7jMz7gARM2Z3ZmYzAP8zZsyIiIgAd2YAABEREQDMIiLM/zPuADNmdzNERDMA7jMz/zNmzAAzZmYzAAAzAMxmMzP/MzMAETNmZndmZgDuMzPuMzPuAHdmZndmZncA7jMAAAAz7gARM2ZmZjMRAMxmMzMzZswAd2ZmZmZmdwD/AADuAAD/ADMzMzMzMzMA/wAA7gAAAAB3ZmZ3ZmZmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzCKZERGZIswzRJmqqplEMw8PAAAAAAAAAwMDAwMDAwMHBwAPDwwPDwgMDAwMDAwMAQkJCQkJCQkPDwEPDwEPDw8PCQkJCQkJDw8JCQkJCQkPDwgICAgPDwAJCQkJCQkIAwcGBgYGBwMODgAAAAAODgAICAgICAgADw8BAQEBDw/uEd1V/wDuADNEVVVVRDMAzMyIiAAAAAAREREREQAzM2ZmIkQAAAAAMzMRIgAAAABmZv9m/2ZmADMzdzN3MzMAiO6I7rvuiAAAM2YzADMAABEiRIgzVXcAd1VmABEiRAAAiIgzqkS7ADNEVTNmRDMAiIiIAAAAAAAREQARAAAAAMyIAAAAiMwAABEzMzMRAACIzGZmZsyIABEAAAAAABEAiKrMiMyqiAAAIhEAESIAAACIiO6IiAAAAAAAMwAAAAAAAAAAAAAAAAAAAAAzESIAAAAA7gAAAAAAAAAzAAAAAAAAAAAAiIgAAAAAAAAREQAAAAAAAAAAAAAAAAAAAAAAzGYzMzMizAARImZmZjMRAMzMzMzMzP8AABEAAAAAMwDuM3fuzAD/ADNmABEzd3cA/2bM7jMz7gAzAAARAGYzAO7uZmb/ZmYAABEzZncAAADuAO4zMzPuAHdmdwAAZjMA7gAA7jMz7gARM2Z3ZmYzAP8zZsyIiIgAd2YAABEREQDMIiLM/zPuADNmdzNERDMA7jMz/zNmzAAzZmYzAAAzAACIiACIiAAAABERABERAAAAiIgAiIgAAAAREQARABEAZsyIAIjMZgAAABEzEQAAAAD//wD//wAAAHd3AHd3AAAAiMxmzIgAADMRAAAAETMA7jMzZswAzMwzZmYAAAAAAAAAAAAAAAAAAAAAAAAAAADMZjMz/zMzABEzZmZ3ZmYA7jMz7jMz7gB3ZmZ3ZmZ3AO4zAAAAM+4AETNmZmYzEQDMZjMzM2bMAHdmZmZmZncA/wAA7gAA/wAzMzMzMzMzAP8AAO4AAAAAd2Zmd2ZmZgD/AAB3MzP/ABEzZmZmMxEAMzMz/zMzMwBmZmZ3ZmZmAP/MzMzMzP8AMwAAAAAAMwAzMzMzMzPuAAAAAAAAZjMAM2bMiMzudwBmZmZ3d2ZmAAAAAAAAAP8AMzMzMzMzMwAzd///uzMzAGZ3d3dmZmYAMzO7//93MwBmd3d3ZmZmAO4zMzMzM+4AM2ZmZmZmMwDuMzMz7gAAAHdmZmZ3ZmYA7jMzM/9m3QAzZmZmZmYzAO4zM3fM7ncAd2ZmZndmZgDMZgDuMzPuADNmZjMAZjMA/8zMzMzMzAAzAAAAAAAAADMzMzMzM+4AZmZmZmZmMwAzMzN37syIAGZmZnczEQAAMzO7//93MwBmZmZ3d3dmADN37szudzMAZnczETN3ZgAzMzPuzMzMADMzMxEAAAAA/3fuzIgA/wB3AAARM3d3AP8AAAAAAAAA/4iIiIiIiIgPDz+/2//2/w8PDw8fHw8/D+9/lvP/+f8PT//z//f//w8PDw+Hjw9PDw/Ph/z/v+/6+/3/ttvv9n9+PV99fT9++ff+f//57/f395/v/vV//+vrzy/r5+9v/fP8//X77/t+//v9ex8PDz8vHx8PDw8P9//////57w/M//39F+lvDw/Pj48PDw8P9//6938PDw//Xw+Pw/OfP////8/Pz8///+/Pz4//j4//////////////Px8fHx8//z8vLy95+Hh////fHz88/P/////vz8/vDw/fby8PPz//vx8PH5/vx1+fHz//////ePgeHx8///88Px8fL2/////vz8/P7///P3/////////nlw8PDx8///9/f5+fHz///8/PPDwf7//ufx2fl58/f+zPjz44Po/P3X8/n5WfP3//z48+ND6Pzx0fx8PHHz//zc8XnpvP7//vPx/Hw8cfPzPvz5+en8/ri38/n5efP29uz48+PD6PT38/n5efP3//5o8+PD6Pz/8/H8fDxx8+/+/Pn56fz6///38/n5efP3//z48+PD6Pz38/n5efP13/z48+PD6PC////v7/7/787f/////////////3////////+vP///f39////////3f3/9/P+LzovDzp3/j4+Hh4eP////////////7+/u/W///zs/GxEJGREXcRf3cxdfr/eODj6ODgwOxo0vL2/v7+//7v//z////////3+//+//8xkLH8d3d3////////8///7Oz///Lw/3k="};
+  function b64ToBytes(s){
+    const bin = atob(s), out = new Uint8Array(bin.length);
+    for (let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+    return out;
+  }
+  let game, renderer;
+  let ensureAudio = () => {}, pushVoices = () => {};
+  const flippedRef = { v: false };
+  const audioReadyRef = { v: false };
+  let muted = false;
+  try {
+    const files = {};
+    for (const k in ROM_B64) files[k] = b64ToBytes(ROM_B64[k]);
+    const rom = NRX.makeRom(files);
+    let dsw = NRX.defaultDsw;
+    try { const saved = localStorage.getItem('nrx-dsw');
+          if (saved !== null) dsw = parseInt(saved,10) & 0xff; } catch(e){ log('localStorage 不可用，用預設 DIP'); }
+    game = new NRX.Game(rom, { dsw, log });
+    renderer = new NRX.Renderer(game, document.getElementById('game'));
+    /* ---- original WSG sound (driver in engine, proven from ROM) ----
+       AudioWorklet renders the 3 WSG voices from waveform PROM bytes;
+       fallback to ScriptProcessor, then silent with visible log.
+       Unlock on first coin/start/key/pointer (autoplay policy). */
+    let audioCtx = null, wsgNode = null, wsgFallback = null;
+    const wsg = new NRX.WsgRenderer(rom.waveProm);
+    ensureAudio = function(){
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)(
+            { latencyHint: 'interactive' });
+          const workletSrc = `
+            class Wsg extends AudioWorkletProcessor {
+              constructor(){ super(); this.wave=null; this.phase=[0,0,0];
+                this.voices=[{freq:0,vol:0,wave:0},{freq:0,vol:0,wave:0},{freq:0,vol:0,wave:0}];
+                /* Per-tick voice queue: each logic frame's voices are
+                   played for exactly sampleRate/60.606 samples, in
+                   order. Without this, rAF batching (2 logic ticks
+                   in one display frame at 60Hz) would skip or stretch
+                   1-frame sounds -- e.g. the staccato tally beeps. */
+                this.queue=[]; this.left=0;
+                this.port.onmessage = e => {
+                  if (e.data.wave) this.wave = e.data.wave;
+                  if (e.data.voices) { this.queue.push(e.data.voices);
+                    if (this.queue.length>12) this.queue.splice(0,this.queue.length-12); }
+                }; }
+              process(inputs, outputs){
+                const out = outputs[0][0];
+                if (!this.wave) { out.fill(0); return true; }
+                const step = 96000 / sampleRate;
+                const perFrame = sampleRate / 60.606060;
+                for (let n=0;n<out.length;n++){
+                  if (this.left<=0 && this.queue.length) {
+                    this.voices=this.queue.shift(); this.left=perFrame;
+                  }
+                  if (this.left>0) this.left--;
+                  let sum=0;
+                  for (let i=0;i<3;i++){ const v=this.voices[i];
+                    if (!v.vol || !v.freq) continue;
+                    this.phase[i]=(this.phase[i]+v.freq*16*step)%0x100000;
+                    const idx=(v.wave&7)*32+((this.phase[i]>>15)&31);
+                    sum += ((this.wave[idx]&15)-7.5)*v.vol;
+                  }
+                  out[n]=sum/225*0.5;
+                }
+                return true;
+              }
+            }
+            registerProcessor('nrx-wsg', Wsg);`;
+          if (audioCtx.audioWorklet) {
+            const url = URL.createObjectURL(new Blob([workletSrc], {type:'application/javascript'}));
+            audioCtx.audioWorklet.addModule(url).then(() => {
+              wsgNode = new AudioWorkletNode(audioCtx, 'nrx-wsg');
+              wsgNode.port.postMessage({ wave: [...rom.waveProm] });
+              wsgNode.connect(audioCtx.destination);
+              audioReadyRef.v=true; log('🔊 WSG AudioWorklet 已啟動（原版三聲道）');
+            }).catch(e => { log('⚠ AudioWorklet 失敗，改用 fallback: ' + e.message); startFallback(); });
+          } else startFallback();
+        }
+        if (audioCtx.state === 'suspended' && !flippedRef.v) audioCtx.resume();
+      } catch(e){ log('⚠ audio: ' + e.message + '（靜音繼續，唔卡遊戲）');
+        audioReadyRef.v = true; }
+    };
+    const voiceQueue = []; // per-tick frames for fallback, see worklet note
+    function startFallback(){
+      try {
+        wsgFallback = audioCtx.createScriptProcessor(1024, 0, 1);
+        let left = 0;
+        wsgFallback.onaudioprocess = e => {
+          const out = e.outputBuffer.getChannelData(0);
+          const perFrame = audioCtx.sampleRate / NRX.TICK_HZ;
+          const chunk = new Float32Array(1);
+          for (let n = 0; n < out.length; n++) {
+            if (left <= 0 && voiceQueue.length) {
+              wsg.setVoices(voiceQueue.shift()); left = perFrame;
+            }
+            if (left > 0) left--;
+            wsg.render(chunk, audioCtx.sampleRate); out[n] = chunk[0];
+          }
+        };
+        wsgFallback.connect(audioCtx.destination);
+        audioReadyRef.v=true; log('🔊 WSG fallback (ScriptProcessor) 已啟動');
+      } catch(e){ log('⚠ WSG fallback 失敗，靜音: ' + e.message); }
+    }
+    pushVoices = function(){ // called once per logic tick
+      const voices = muted
+        ? [{freq:0,vol:0,wave:0},{freq:0,vol:0,wave:0},{freq:0,vol:0,wave:0}]
+        : game.sound.voices.map(v => ({...v}));
+      if (wsgNode) {
+        try { wsgNode.port.postMessage({ voices }); } catch(e){}
+      } else if (wsgFallback) {
+        voiceQueue.push(voices);
+        if (voiceQueue.length > 12) voiceQueue.splice(0, voiceQueue.length - 12);
+      }
+    };
+    /* crash BOOM: hardware bang circuit synthesis (NRX.makeBang),
+       shaped to soundtrack MY CAR CRASH reference measurement */
+    game.sound.onBang = () => {
+      try {
+        ensureAudio(); if (!audioCtx) return;
+        const data = NRX.makeBang(audioCtx.sampleRate);
+        const buf = audioCtx.createBuffer(1, data.length, audioCtx.sampleRate);
+        buf.copyToChannel(data, 0);
+        const src = audioCtx.createBufferSource(); src.buffer = buf;
+        const gain = audioCtx.createGain();
+        gain.gain.value = muted ? 0 : 0.9;
+        src.connect(gain).connect(audioCtx.destination);
+        src.start();
+        log('💥 BOOM');
+      } catch(e){ log('⚠ boom sound: ' + e.message); }
+    };
+    game.onBoom = game.sound.onBang;
+    log('ROM 解碼完成：圖像/顏色/地圖/雷達點已由 ROM 即時抽取');
+    log('DIP = ' + game.dsw.toString(2).padStart(8,'0') + '（' +
+        game.dipCoinage().label + ' / ' + game.dipDifficulty().cars + ' 車 ' +
+        game.dipDifficulty().rank + ' / BONUS ' + game.dipBonus().label + '）');
+  } catch(e) {
+    log('❌ 初始化失敗：' + e.message);
+    document.getElementById('game').getContext('2d').fillText('ERROR: '+e.message, 10, 20);
+    return;
+  }
+
+  /* ---- input ---- */
+  const input = { dir:null, smoke:false, coin:false, start:false, cheat:false, cheatDie:false };
+  const keyDir = { ArrowUp:'up', KeyW:'up', ArrowDown:'down', KeyS:'down',
+                   ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right' };
+  const held = new Set();
+  addEventListener('keydown', e => {
+    if (keyDir[e.code]) { held.add(keyDir[e.code]); input.dir = keyDir[e.code]; e.preventDefault(); }
+    if (e.code === 'Space') { input.smoke = true; e.preventDefault(); }
+    if (!e.repeat) {
+      const fn = { Digit1:'coin', Numpad1:'coin', Digit2:'start', Numpad2:'start',
+                   Digit5:'cheat', Numpad5:'cheat',   // private test cheat 當贏咗
+                   Digit6:'cheatDie', Numpad6:'cheatDie' }[e.code]; // private test cheat 爆死
+      if (fn) input[fn] = true;
+      if (e.code === 'Digit3' || e.code === 'Numpad3') toggleFlip();
+      if (e.code === 'Digit4' || e.code === 'Numpad4') toggleMute();
+      if (e.code === 'Digit7' || e.code === 'Numpad7') toggleZoom();
+    }
+  });
+  addEventListener('keyup', e => {
+    if (keyDir[e.code]) { held.delete(keyDir[e.code]);
+      input.dir = held.size ? [...held].pop() : input.dir; }
+    if (e.code === 'Space') input.smoke = false;
+  });
+  const joy = document.getElementById('joy'), stick = document.getElementById('stick');
+  let joyId = null;
+  function joyMove(e){
+    const r = joy.getBoundingClientRect();
+    let dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height/2);
+    const max = r.width/2 - 26, len = Math.hypot(dx,dy);
+    if (len > max) { dx *= max/len; dy *= max/len; }
+    stick.style.left = (r.width/2 - 26 + dx) + 'px';
+    stick.style.top  = (r.height/2 - 26 + dy) + 'px';
+    if (len > 14) input.dir = Math.abs(dx) > Math.abs(dy) ? (dx>0?'right':'left') : (dy>0?'down':'up');
+  }
+  joy.addEventListener('pointerdown', e => { joyId = e.pointerId; joy.setPointerCapture(joyId); joyMove(e); });
+  joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) joyMove(e); });
+  const joyEnd = e => { if (e.pointerId === joyId){ joyId=null;
+    stick.style.left=''; stick.style.top=''; } };
+  joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
+  const fart = document.getElementById('fart');
+  fart.addEventListener('pointerdown', e => { input.smoke = true; e.preventDefault(); });
+  addEventListener('pointerup', () => { if (!held.size) input.smoke = false; });
+  document.getElementById('coin').onclick = () => { ensureAudio(); input.coin = true; };
+  document.getElementById('start').onclick = () => { ensureAudio(); input.start = true; };
+  document.getElementById('cheatbtn').onclick = () => { ensureAudio(); input.cheat = true; };
+  document.getElementById('diebtn').onclick = () => { ensureAudio(); input.cheatDie = true; };
+  function toggleMute(){
+    muted = !muted;
+    document.getElementById('mutebtn').textContent = muted ? '🔇 4 聲音關' : '🔊 4 聲音開';
+    log(muted ? '🔇 靜音' : '🔊 開聲');
+  }
+  document.getElementById('mutebtn').onclick = toggleMute;
+  /* Fullscreen toggle: body.fs switches to the fullscreen-only
+     layout; the canvas internal size expands to the display aspect
+     (more maze visible, uniform scale, no stretch). Exiting
+     restores exact 288x224 and the normal page style.
+     Unsupported (e.g. iPhone Safari): log fallback, page unchanged. */
+  const fsBtn = document.getElementById('fsbtn');
+  function toggleFullscreen(){
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        const r = exit && exit.call(document);
+        if (r && r.catch) r.catch(e => log('⚠ 退出全螢幕失敗: ' + e.message));
+      } else {
+        const el = document.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (!req) { log('⚠ 此瀏覽器唔支援全螢幕'); return; }
+        const r = req.call(el);
+        if (r && r.catch) r.catch(e => log('⚠ 全螢幕失敗: ' + e.message));
+      }
+    } catch(e){ log('⚠ 全螢幕失敗: ' + e.message); }
+  }
+  fsBtn.onclick = toggleFullscreen;
+
+  /* Triangle toggle: hide all options, keep joystick+smoke+itself */
+  let uiHidden = false;
+  function toggleUi(){
+    uiHidden = !uiHidden;
+    document.body.classList.toggle('ui-hidden', uiHidden);
+    log(uiHidden ? '▲ 選項收埋（淨係搖桿＋放屁）' : '▼ 選項顯示返');
+  }
+  document.getElementById('tribtn').onclick = toggleUi;
+  /* Real-time 2x zoom, fullscreen only (key 7): centred on player,
+     uniform scale, visible maze range halves, frame fill + margin
+     rules unchanged. Non-fullscreen: no-op + log. */
+  const zoomBtn = document.getElementById('zoombtn');
+  function toggleZoom(){
+    if (!document.body.classList.contains('fs')) {
+      log('🔍 Zoom 2x 全螢幕先有效'); return;
+    }
+    const z = renderer.setZoom(renderer.zoom === 2 ? 1 : 2);
+    zoomBtn.textContent = z === 2 ? '🔍 7 Zoom 1x' : '🔍 7 Zoom 2x';
+    log('🔍 Zoom ' + z + 'x（即時，置中架車）');
+  }
+  zoomBtn.onclick = toggleZoom;
+  function applyFsView(){
+    /* 5% top/bottom margin ONLY on portrait phone (coarse
+       pointer); landscape and desktop get no margin. */
+    const portraitPhone = innerHeight > innerWidth &&
+      matchMedia('(pointer: coarse)').matches;
+    document.body.classList.toggle('fs-margin', portraitPhone);
+    const [w, h] = NRX.fsView(innerWidth, innerHeight, portraitPhone);
+    renderer.setView(w, h);
+    document.body.style.backgroundImage = ''; // plain margins
+    log('⛶ 全螢幕擴展視野 ' + w + 'x' + h +
+        (portraitPhone ? '（直屏手機上下各留5%邊距）' : '') +
+        '（睇多啲地圖，唔拉伸；超出原版範圍）');
+  }
+  const fsChanged = () => {
+    const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    document.body.classList.toggle('fs', on);
+    fsBtn.textContent = on ? '⛶ 退出全螢幕' : '⛶ 全螢幕';
+    if (on) applyFsView();
+    else { document.body.classList.remove('fs-margin');
+      document.body.style.backgroundImage = '';
+      renderer.setZoom(1); zoomBtn.textContent='🔍 7 Zoom 2x';
+      renderer.setView(NRX.W, NRX.H); log('⛶ 退出全螢幕'); }
+  };
+  document.addEventListener('fullscreenchange', fsChanged);
+  document.addEventListener('webkitfullscreenchange', fsChanged);
+  addEventListener('resize', () => {
+    if (document.body.classList.contains('fs')) applyFsView();
+  });
+  addEventListener('keydown', () => ensureAudio());
+  addEventListener('pointerdown', () => ensureAudio());
+
+  /* ---- DIP flip ---- */
+  const flipper = document.getElementById('flipper');
+  let flipped = false;
+  function setFlip(v){
+    flipped = v; flippedRef.v = v; flipper.classList.toggle('flipped', v);
+    try { if (audioCtx) v ? audioCtx.suspend() : audioCtx.resume(); } catch(e){}
+    log(v ? '翻到底板背面：遊戲暫停' : '翻返正面：繼續');
+  }
+  function toggleFlip(){ setFlip(!flipped); }
+  document.getElementById('dipbtn').onclick = toggleFlip;
+  document.getElementById('flipback').onclick = () => setFlip(false);
+
+  const bank = document.getElementById('dipbank');
+  const dipLabels = ['入幣','入幣','難度','難度','難度','獎命','獎命','Service'];
+  function renderDip(){
+    bank.innerHTML = '';
+    for (let i=0;i<8;i++){
+      const bit = 7-i, on = ((game.dsw>>bit)&1)===0; // DIP ON = bit pulled low
+      const d = document.createElement('div');
+      d.className = 'dip' + (on?' on':'');
+      d.innerHTML = '<div class="slot"><div class="lever"></div></div>' +
+        '<div class="num">'+(i+1)+'</div><div class="state">'+(on?'ON':'OFF')+'</div>' +
+        '<div>'+dipLabels[i]+'</div>';
+      d.querySelector('.slot').onclick = () => {
+        game.dsw ^= (1<<bit);
+        try{ localStorage.setItem('nrx-dsw', String(game.dsw)); }catch(e){}
+        log('DIP '+(i+1)+' → '+(((game.dsw>>bit)&1)===0?'ON':'OFF'));
+        renderDip();
+      };
+      bank.appendChild(d);
+    }
+    const diff = game.dipDifficulty();
+    document.getElementById('dipinfo').innerHTML =
+      '<div class="row"><span>入幣 (SW1-2)</span><b>'+game.dipCoinage().label+'</b></div>' +
+      '<div class="row"><span>難度 (SW3-5)</span><b>'+diff.cars+' 紅車 · '+diff.rank+'</b></div>' +
+      '<div class="row"><span>獎命 (SW6-7)</span><b>BONUS '+game.dipBonus().label+
+        (game.dipBonus().at.length ? '（'+game.dipBonus().at.join(' / ')+' 分）':'')+'</b></div>' +
+      '<div class="row"><span>Service (SW8)</span><b>未實作</b></div>' +
+      '<div class="note">難度/獎命喺下一局/下一 round 生效。</div>';
+  }
+  renderDip();
+
+  /* ---- main loop: logic at original 60.606 Hz, display via rAF ---- */
+  let last = performance.now(), acc = 0, audioWaitSince = 0;
+  function frame(now){
+    requestAnimationFrame(frame);
+    let dt = now - last; last = now;
+    if (dt > 250) dt = 250; // tab-switch guard: fall back, don't spiral
+    if (!flipped) {
+     // Audio gate with timeout: waiting for the worklet must never
+     // freeze the game indefinitely (addModule can hang on some
+     // devices). After 1.5s, play silent and log it.
+     if ((input.coin||input.start) && !audioReadyRef.v) {
+       ensureAudio();
+       if (!audioWaitSince) audioWaitSince = now;
+       if (now - audioWaitSince > 1500) {
+         audioReadyRef.v = true;
+         log('⚠ audio 未就緒超過1.5秒，靜音繼續（唔卡遊戲）');
+       }
+     } else audioWaitSince = 0;
+     if ((input.coin||input.start) && !audioReadyRef.v) { /* wait above */ }
+     else {
+      acc += dt;
+      let steps = 0;
+      while (acc >= NRX.TICK_MS && steps < 5) {
+        try { game.tick({ dir:input.dir, smoke:input.smoke,
+                          coin:input.coin, start:input.start, cheat:input.cheat, cheatDie:input.cheatDie }); }
+        catch(e){ log('⚠ tick: '+e.message); }
+        input.coin = false; input.start = false; input.cheat = false; input.cheatDie = false;
+        acc -= NRX.TICK_MS; steps++;
+        pushVoices(); // every tick: 1-frame beeps must not be skipped
+      }
+      if (steps === 5) acc = 0;
+     }
+    }
+    try { renderer.draw(); } catch(e){ log('⚠ draw: '+e.message); }
+  }
+  requestAnimationFrame(frame);
+  log('就緒：撳 1 入幣再撳 2 開始，或者 3 DIP set FREE PLAY');
+  // expose for headless verification
+  window.__nrx = { game, renderer, input, setFlip, toggleFlip, toggleMute,
+    toggleFullscreen, applyFsView, toggleUi, toggleZoom,
+    isUiHidden: () => uiHidden, isFlipped: () => flipped };
+})();
+</script>
+</body>
+</html>
